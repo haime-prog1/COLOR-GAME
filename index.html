@@ -116,6 +116,16 @@
     <form method="dialog"><button class="roll-btn small" id="btnRefill"><span>+1,000 coins</span></button></form>
   </dialog>
 
+  <!-- Clear history dialog -->
+  <dialog id="confirmClear" class="modal">
+    <h2>Clear history?</h2>
+    <p>This removes the winning colours history and the colour stats. Your coins stay as they are.</p>
+    <form method="dialog" class="modal-actions">
+      <button class="pill" value="cancel">Keep it</button>
+      <button class="roll-btn small" value="clear" id="btnConfirmClear"><span>Clear history</span></button>
+    </form>
+  </dialog>
+
   <script src="game.js"></script>
 </body>
 </html>

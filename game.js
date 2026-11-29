@@ -538,7 +538,9 @@
   els.sound.addEventListener("click", () => { state.muted = !state.muted; render(); save(); if (!state.muted) Sound.click(); });
   $("#historyStrip").addEventListener("click", () => $("#log").scrollIntoView({ behavior: REDUCED ? "auto" : "smooth" }));
   $("#btnClearHist").addEventListener("click", () => {
-    if (!state.history.length || !confirm("Clear the winning colours history and colour stats?")) return;
+    if (state.history.length) $("#confirmClear").showModal();
+  });
+  $("#btnConfirmClear").addEventListener("click", () => {
     state.history = []; state.filter = null; state.stats.freq = COLORS.map(() => 0);
     render(); save(); toast("History cleared");
   });

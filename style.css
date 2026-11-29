@@ -321,7 +321,7 @@ button:focus-visible, .tile:focus-visible { outline: 3px solid var(--gold); outl
 .modal::backdrop { background: rgba(5,2,12,.7); backdrop-filter: blur(4px); }
 .modal h2 { font-family: "Bungee", cursive; margin: 0 0 12px; color: var(--gold); letter-spacing: 1px; }
 .modal ol { padding-left: 20px; line-height: 1.55; } .modal li { margin-bottom: 8px; }
-.modal form { display: flex; justify-content: center; margin-top: 16px; }
+.modal form { display: flex; justify-content: center; align-items: center; gap: 12px; margin-top: 16px; }
 .pay { margin: 8px 0; border-collapse: collapse; width: 100%; }
 .pay td { padding: 4px 8px; border-bottom: 1px solid var(--panel-brd); } .pay td:last-child { text-align: right; color: var(--gold); }
 .keys { font-size: 13px; color: var(--ink-dim); line-height: 2; }
