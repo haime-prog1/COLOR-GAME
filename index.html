@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#140a24" />
+  <meta name="description" content="Color Game — the classic perya dice game. Bet on colours, roll three dice, win big. Play money only." />
+  <title>Color Game</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='4' y='4' width='26' height='26' rx='6' fill='%23ff3b5c'/%3E%3Crect x='34' y='4' width='26' height='26' rx='6' fill='%23ffd23f'/%3E%3Crect x='4' y='34' width='26' height='26' rx='6' fill='%232f7bff'/%3E%3Crect x='34' y='34' width='26' height='26' rx='6' fill='%2322c55e'/%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Bungee&family=Outfit:wght@400;600;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="bg-lights" aria-hidden="true"></div>
+  <canvas id="confetti" aria-hidden="true"></canvas>
+
+  <header class="topbar">
+    <h1 class="logo" aria-label="Color Game">
+      <span style="--c:var(--red)">C</span><span style="--c:var(--yellow)">O</span><span style="--c:var(--green)">L</span><span style="--c:var(--blue)">O</span><span style="--c:var(--pink)">R</span>
+      <small>GAME</small>
+    </h1>
+    <div class="wallet" title="Your balance (play money)">
+      <span class="coin" aria-hidden="true"></span>
+      <span id="balance" class="balance">1,000</span>
+    </div>
+    <div class="top-actions">
+      <button id="btnHelp" class="icon-btn" aria-label="How to play" title="How to play (H)">?</button>
+      <button id="btnSound" class="icon-btn" aria-label="Toggle sound" title="Sound (M)">🔊</button>
+    </div>
+  </header>
+
+  <main class="stage">
+    <!-- Dice tray -->
+    <section class="tray-wrap" aria-label="Dice">
+      <div class="tray" id="tray">
+        <div class="tray-felt"></div>
+        <div class="dice-row" id="diceRow"></div>
+        <div class="tray-msg" id="trayMsg" aria-live="polite">Place your bets!</div>
+      </div>
+      <div class="history" aria-label="Recent rolls">
+        <span class="history-label">Last rolls</span>
+        <div class="history-list" id="history"></div>
+      </div>
+    </section>
+
+    <!-- Betting board -->
+    <section class="board" id="board" aria-label="Betting board"></section>
+
+    <!-- Controls -->
+    <section class="controls">
+      <div class="chips" id="chips" role="radiogroup" aria-label="Chip value"></div>
+      <div class="bet-actions">
+        <button class="pill" id="btnUndo" title="Undo last bet (Backspace)">↶ Undo</button>
+        <button class="pill" id="btnClear" title="Clear all bets (C)">✕ Clear</button>
+        <button class="pill" id="btnDouble" title="Double all bets (D)">×2 Double</button>
+        <button class="pill" id="btnRebet" title="Repeat last bets (R)">⟳ Rebet</button>
+      </div>
+      <div class="roll-area">
+        <div class="total-bet">Total bet <strong id="totalBet">0</strong></div>
+        <button class="roll-btn" id="btnRoll" title="Roll (Space)">
+          <span>ROLL</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- Stats -->
+    <section class="stats" aria-label="Statistics">
+      <div class="stat"><span>Rounds</span><strong id="stRounds">0</strong></div>
+      <div class="stat"><span>Biggest win</span><strong id="stBest">0</strong></div>
+      <div class="stat"><span>Win streak</span><strong id="stStreak">0</strong></div>
+      <div class="stat"><span>Peak balance</span><strong id="stPeak">1,000</strong></div>
+      <div class="heat" id="heat" title="How often each colour has appeared"></div>
+    </section>
+  </main>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <!-- Help dialog -->
+  <dialog id="help" class="modal">
+    <h2>How to play</h2>
+    <ol>
+      <li>Pick a chip value, then tap colours on the board to bet. Tap again to add more. Right‑click (or long‑press) a colour to take a chip back.</li>
+      <li>Hit <b>ROLL</b>. Three dice tumble, each landing on one of six colours.</li>
+      <li>For every die showing your colour you win your bet <b>once more</b>:
+        <table class="pay">
+          <tr><td>1 match</td><td>pays 1 : 1</td></tr>
+          <tr><td>2 matches</td><td>pays 2 : 1</td></tr>
+          <tr><td>3 matches</td><td>pays 3 : 1 — <i>Jackpot!</i></td></tr>
+          <tr><td>No match</td><td>bet is lost</td></tr>
+        </table>
+      </li>
+      <li>Go broke? Grab a free refill. It's all play money.</li>
+    </ol>
+    <p class="keys"><kbd>1</kbd>–<kbd>6</kbd> bet · <kbd>Space</kbd> roll · <kbd>⌫</kbd> undo · <kbd>R</kbd> rebet · <kbd>D</kbd> double · <kbd>C</kbd> clear · <kbd>M</kbd> mute</p>
+    <p class="fine">For fun only. No real money, no prizes. The house edge is about 7.9% — just like at the fair.</p>
+    <form method="dialog"><button class="roll-btn small"><span>Let's play</span></button></form>
+  </dialog>
+
+  <!-- Broke dialog -->
+  <dialog id="broke" class="modal">
+    <h2>Out of coins!</h2>
+    <p>The dice have been cruel. Here's a fresh stack on the house.</p>
+    <form method="dialog"><button class="roll-btn small" id="btnRefill"><span>+1,000 coins</span></button></form>
+  </dialog>
+
+  <script src="game.js"></script>
+</body>
+</html>
