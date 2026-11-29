@@ -39,7 +39,7 @@
         <div class="dice-row" id="diceRow"></div>
         <div class="tray-msg" id="trayMsg" aria-live="polite">Place your bets!</div>
       </div>
-      <div class="history" aria-label="Recent rolls">
+      <div class="history" aria-label="Recent rolls" id="historyStrip" title="See full history">
         <span class="history-label">Last rolls</span>
         <div class="history-list" id="history"></div>
       </div>
@@ -72,6 +72,17 @@
       <div class="stat"><span>Win streak</span><strong id="stStreak">0</strong></div>
       <div class="stat"><span>Peak balance</span><strong id="stPeak">1,000</strong></div>
       <div class="heat" id="heat" title="How often each colour has appeared"></div>
+    </section>
+
+    <!-- Winning colours history -->
+    <section class="log" id="log" aria-labelledby="logTitle">
+      <div class="log-head">
+        <h2 id="logTitle">Winning colours history</h2>
+        <button class="pill" id="btnClearHist" title="Clear history">✕ Clear history</button>
+      </div>
+      <div class="log-summary" id="logSummary" role="group" aria-label="Filter by colour"></div>
+      <div class="log-meta" id="logMeta"></div>
+      <ol class="log-list" id="logList" reversed></ol>
     </section>
   </main>
 

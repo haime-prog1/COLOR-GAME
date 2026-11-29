@@ -23,6 +23,7 @@
   const FACE_ROT = { front: [0, 0], back: [0, 180], right: [0, -90], left: [0, 90], top: [-90, 0], bottom: [90, 0] };
   const START_BALANCE = 1000;
   const STORE_KEY = "colorgame.v1";
+  const HISTORY_MAX = 100;
   const REDUCED = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   // ---------- State ----------
@@ -34,7 +35,8 @@
     rolling: false,
     chip: 10,
     muted: false,
-    history: [],      // arrays of colour indices
+    history: [],      // rounds, newest first: {n, d: [colour idx ×3], bet, net, t}
+    filter: null,     // colour index the history list is filtered to
     stats: { rounds: 0, best: 0, streak: 0, peak: START_BALANCE, freq: COLORS.map(() => 0) },
   };
 
@@ -68,7 +70,12 @@
       if (d.lastBets) state.lastBets = d.lastBets;
       if (CHIPS.some(c => c.v === d.chip)) state.chip = d.chip;
       state.muted = !!d.muted;
-      if (Array.isArray(d.history)) state.history = d.history.slice(0, 14);
+      if (Array.isArray(d.history)) {
+        // Older saves stored bare [i, i, i] arrays.
+        state.history = d.history.slice(0, HISTORY_MAX)
+          .map(r => Array.isArray(r) ? { n: null, d: r, bet: 0, net: 0, t: null } : r)
+          .filter(r => Array.isArray(r.d) && r.d.length === 3);
+      }
       if (d.stats && Array.isArray(d.stats.freq) && d.stats.freq.length === COLORS.length) Object.assign(state.stats, d.stats);
       return true;
     } catch (_) { return false; }
@@ -278,8 +285,9 @@
       b.querySelector("i").style.height = (total ? (s.freq[i] / max) * 70 : 4) + "%";
       b.querySelector("small").textContent = total ? Math.round((s.freq[i] / total) * 100) + "%" : "–";
     });
-    els.history.innerHTML = state.history.map(r =>
-      `<div class="h-item" title="${r.map(i => COLORS[i].name).join(", ")}">${r.map(i => `<i style="--hc:${COLORS[i].hex}"></i>`).join("")}</div>`).join("");
+    els.history.innerHTML = state.history.slice(0, 14).map(r =>
+      `<div class="h-item" title="${r.d.map(i => COLORS[i].name).join(", ")}">${r.d.map(i => `<i style="--hc:${COLORS[i].hex}"></i>`).join("")}</div>`).join("");
+    renderLog();
   }
 
   let toastTimer;
@@ -311,6 +319,59 @@
       f.style.opacity = ".2";
     }));
     setTimeout(() => f.remove(), 380);
+  }
+
+  // ---------- History log ----------
+  const logEls = { summary: $("#logSummary"), list: $("#logList"), meta: $("#logMeta") };
+  const timeFmt = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
+
+  COLORS.forEach((c, i) => {
+    const b = document.createElement("button");
+    b.className = "log-color" + (c.light ? " light" : "");
+    b.style.setProperty("--hc", c.hex);
+    b.setAttribute("aria-pressed", "false");
+    b.innerHTML = `<span class="lc-sym">${c.sym}</span><span class="lc-name">${c.name}</span><strong class="lc-count">0</strong><small class="lc-since"></small>`;
+    b.addEventListener("click", () => { state.filter = state.filter === i ? null : i; Sound.click(); renderLog(); });
+    logEls.summary.appendChild(b);
+  });
+
+  function renderLog() {
+    const h = state.history;
+    // Per colour: rounds it won in, and how many rounds ago it last showed up.
+    logEls.summary.querySelectorAll(".log-color").forEach((b, i) => {
+      const wins = h.filter(r => r.d.includes(i)).length;
+      const since = h.findIndex(r => r.d.includes(i));
+      b.querySelector(".lc-count").textContent = wins;
+      b.querySelector(".lc-since").textContent = !h.length ? "–" : since === 0 ? "last roll" : since < 0 ? `not in ${h.length}` : `${since} ago`;
+      b.classList.toggle("cold", h.length >= 8 && (since < 0 || since >= 8));
+      b.setAttribute("aria-pressed", String(state.filter === i));
+      b.title = `${COLORS[i].name}: won in ${wins} of ${h.length} rounds. Click to filter.`;
+    });
+    logEls.summary.classList.toggle("filtering", state.filter !== null);
+
+    const rows = state.filter === null ? h : h.filter(r => r.d.includes(state.filter));
+    logEls.meta.textContent = !h.length ? "" :
+      state.filter === null ? `Last ${h.length} round${h.length > 1 ? "s" : ""} · newest first`
+      : `${COLORS[state.filter].name} won in ${rows.length} of the last ${h.length} rounds · click again to show all`;
+
+    if (!h.length) { logEls.list.innerHTML = `<li class="log-empty">No rolls yet. Place a bet and roll to start the history.</li>`; return; }
+    logEls.list.innerHTML = rows.map(r => {
+      const counts = {}; r.d.forEach(i => (counts[i] = (counts[i] || 0) + 1));
+      const top = Math.max(...Object.values(counts));
+      const tag = top === 3 ? `<span class="tag triple">Triple</span>` : top === 2 ? `<span class="tag double">Double</span>` : "";
+      const res = !r.bet ? `<span class="res none">—</span>`
+        : r.net > 0 ? `<span class="res up">+${fmt(r.net)}</span>`
+        : r.net < 0 ? `<span class="res down">−${fmt(-r.net)}</span>` : `<span class="res even">±0</span>`;
+      const dice = r.d.map(i => `<span class="lg-die${COLORS[i].light ? " light" : ""}${i === state.filter ? " match" : ""}" style="--hc:${COLORS[i].hex}" title="${COLORS[i].name}">${COLORS[i].sym}</span>`).join("");
+      const names = r.d.map(i => COLORS[i].name).join(" · ");
+      return `<li class="log-row">
+        <span class="lg-n">${r.n ? "#" + r.n : ""}</span>
+        <span class="lg-dice">${dice}</span>
+        <span class="lg-names">${names} ${tag}</span>
+        ${res}
+        <time class="lg-t">${r.t ? timeFmt.format(r.t) : ""}</time>
+      </li>`;
+    }).join("");
   }
 
   // ---------- Betting ----------
@@ -438,7 +499,8 @@
     s.streak = net > 0 ? s.streak + 1 : 0;
     s.best = Math.max(s.best, net);
     s.peak = Math.max(s.peak, state.balance);
-    state.history.unshift(results); state.history = state.history.slice(0, 14);
+    state.history.unshift({ n: s.rounds, d: results, bet: staked, net, t: Date.now() });
+    state.history = state.history.slice(0, HISTORY_MAX);
 
     // Feedback
     const names = results.map(r => COLORS[r].name).join(" · ");
@@ -474,6 +536,12 @@
   els.double.addEventListener("click", doubleBets);
   els.rebet.addEventListener("click", rebet);
   els.sound.addEventListener("click", () => { state.muted = !state.muted; render(); save(); if (!state.muted) Sound.click(); });
+  $("#historyStrip").addEventListener("click", () => $("#log").scrollIntoView({ behavior: REDUCED ? "auto" : "smooth" }));
+  $("#btnClearHist").addEventListener("click", () => {
+    if (!state.history.length || !confirm("Clear the winning colours history and colour stats?")) return;
+    state.history = []; state.filter = null; state.stats.freq = COLORS.map(() => 0);
+    render(); save(); toast("History cleared");
+  });
   $("#btnHelp").addEventListener("click", () => $("#help").showModal());
   $("#btnRefill").addEventListener("click", () => {
     state.balance += START_BALANCE; state.stats.streak = 0;

@@ -12,7 +12,8 @@ A polished, browser-based take on the classic Filipino *perya* **Color Game**: b
 ## Features
 - 3D tumbling dice driven by unbiased `crypto` randomness
 - Synthesized sound effects (Web Audio, no audio files), confetti, and animated payouts
-- Undo, clear, double, and rebet; history strip; stats; colour-frequency chart
+- Undo, clear, double, and rebet; stats; colour-frequency chart
+- **Winning colours history** of the last 100 rounds: each roll's colours, doubles and triples, your result, and the time. It also shows how many rounds each colour won and how long ago it last appeared (❄ marks a colour missing for 8 or more rounds). Click a colour to filter the list.
 - Saves your balance and stats in the browser
 - Keyboard: `1`–`6` bet, `Space` roll, `Backspace` undo, `R` rebet, `D` double, `C` clear, `←/→` chip, `M` mute, `H` help
 - Responsive layout for phone and desktop; colour-blind-friendly symbols; respects reduced-motion settings
