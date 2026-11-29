@@ -84,6 +84,7 @@
   // ---------- Sound (Web Audio, synthesized) ----------
   const Sound = (() => {
     let ctx, master;
+    let ambGain = null;
     const ensure = () => {
       if (state.muted) return null;
       if (!ctx) {
@@ -91,9 +92,42 @@
         if (!AC) return null;
         ctx = new AC();
         master = ctx.createGain(); master.gain.value = 0.35; master.connect(ctx.destination);
+        startAmbience();
       }
       if (ctx.state === "suspended") ctx.resume();
       return ctx;
+    };
+    // Fairground crowd: looped brown noise, low-passed, slowly swelling.
+    function startAmbience() {
+      const len = ctx.sampleRate * 4, buf = ctx.createBuffer(2, len, ctx.sampleRate);
+      for (let ch = 0; ch < 2; ch++) {
+        const d = buf.getChannelData(ch); let last = 0;
+        for (let i = 0; i < len; i++) { last = (last + 0.02 * (Math.random() * 2 - 1)) / 1.02; d[i] = last * 3.5; }
+      }
+      const src = ctx.createBufferSource(); src.buffer = buf; src.loop = true;
+      const lp = ctx.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 650;
+      const bp = ctx.createBiquadFilter(); bp.type = "peaking"; bp.frequency.value = 420; bp.gain.value = 8;
+      ambGain = ctx.createGain(); ambGain.gain.value = 0.0001;
+      const lfo = ctx.createOscillator(), lfoG = ctx.createGain();
+      lfo.frequency.value = 0.13; lfoG.gain.value = 0.05; lfo.connect(lfoG).connect(ambGain.gain);
+      src.connect(lp).connect(bp).connect(ambGain).connect(master);
+      src.start(); lfo.start();
+      ambGain.gain.setTargetAtTime(0.14, ctx.currentTime, 1.5);
+    }
+    // A few detuned voices through a moving formant: an "ooh", "aah" or groan from the crowd.
+    const crowd = (dur, { at = 0, f0 = [150, 260], slide = 1.15, from = 450, to = 750, vol = 0.05, n = 7 } = {}) => {
+      const c = ensure(); if (!c) return;
+      const t = c.currentTime + at;
+      const bp = c.createBiquadFilter(); bp.type = "bandpass"; bp.Q.value = 3;
+      bp.frequency.setValueAtTime(from, t); bp.frequency.exponentialRampToValueAtTime(to, t + dur * 0.7);
+      const g = c.createGain();
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + dur * 0.3); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      bp.connect(g).connect(master);
+      for (let i = 0; i < n; i++) {
+        const o = c.createOscillator(); o.type = "sawtooth";
+        const f = randf(f0[0], f0[1]); o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f * slide, t + dur);
+        o.connect(bp); o.start(t + randf(0, 0.08)); o.stop(t + dur + 0.1);
+      }
     };
     const tone = (freq, dur, { type = "sine", vol = 0.5, at = 0, slide = 0 } = {}) => {
       const c = ensure(); if (!c) return;
@@ -106,23 +140,44 @@
       g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
       o.connect(g).connect(master); o.start(t); o.stop(t + dur + 0.05);
     };
-    const noise = (dur, { at = 0, vol = 0.4, freq = 2500, q = 3 } = {}) => {
+    const noise = (dur, { at = 0, vol = 0.4, freq = 2500, q = 3, to = 0, attack = 0, type = "bandpass" } = {}) => {
       const c = ensure(); if (!c) return;
       const t = c.currentTime + at;
       const len = Math.max(1, Math.floor(c.sampleRate * dur));
       const buf = c.createBuffer(1, len, c.sampleRate), data = buf.getChannelData(0);
       for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / len);
       const src = c.createBufferSource(); src.buffer = buf;
-      const f = c.createBiquadFilter(); f.type = "bandpass"; f.frequency.value = freq; f.Q.value = q;
-      const g = c.createGain(); g.gain.value = vol;
+      const f = c.createBiquadFilter(); f.type = type; f.frequency.setValueAtTime(freq, t); f.Q.value = q;
+      if (to) f.frequency.exponentialRampToValueAtTime(to, t + dur);
+      const g = c.createGain();
+      if (attack) { g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + attack); } else g.gain.value = vol;
       src.connect(f).connect(g).connect(master); src.start(t);
     };
     return {
       unlock: ensure,
+      setMuted(m) {
+        if (!ctx) { if (!m) ensure(); return; }
+        master.gain.setTargetAtTime(m ? 0 : 0.35, ctx.currentTime, 0.05);
+        if (!m && ctx.state === "suspended") ctx.resume();
+      },
+      shakeTick: p => { noise(0.03, { freq: randf(2400, 4800), vol: 0.12 + p * 0.4 }); if (Math.random() < p) noise(0.025, { at: 0.02, freq: randf(1500, 3000), vol: 0.1 + p * 0.3 }); },
+      whoosh: () => noise(0.4, { freq: 500, to: 2600, q: 1.2, vol: 0.35, attack: 0.08 }),
+      drumroll: dur => {
+        for (let t = 0; t < dur; t += 0.045) noise(0.06, { at: t, freq: randf(160, 230), q: 1.2, vol: 0.12 + 0.5 * (t / dur) });
+      },
+      cymbal: () => noise(1.4, { freq: 6500, type: "highpass", q: 0.5, vol: 0.28 }),
+      ooh: () => crowd(1.3, { from: 380, to: 620, slide: 1.25, vol: 0.06 }),
+      cheer: (big = false) => {
+        crowd(big ? 2.4 : 1.6, { f0: [220, 380], from: 800, to: 1100, slide: 1.1, vol: big ? 0.07 : 0.045, n: 10 });
+        noise(big ? 2.2 : 1.4, { freq: 1600, q: 0.6, vol: big ? 0.3 : 0.18, attack: 0.15 });
+        const claps = big ? 26 : 12;
+        for (let i = 0; i < claps; i++) noise(0.03, { at: randf(0.1, big ? 2 : 1.3), freq: randf(1200, 2600), q: 1.5, vol: randf(0.15, 0.35) });
+      },
+      groan: () => crowd(1.1, { f0: [140, 220], from: 520, to: 340, slide: 0.8, vol: 0.05 }),
       click: () => tone(1200, 0.05, { type: "triangle", vol: 0.2 }),
       chip: () => { noise(0.04, { freq: 4000, vol: 0.5 }); noise(0.04, { at: 0.05, freq: 3200, vol: 0.35 }); },
       rattle: (dur) => { for (let t = 0; t < dur; t += randf(0.03, 0.09)) noise(0.03, { at: t, freq: randf(1800, 4200), vol: randf(0.15, 0.45) }); },
-      thud: (at = 0) => { tone(140, 0.18, { at, vol: 0.6, slide: -80 }); noise(0.05, { at, freq: 900, vol: 0.4, q: 1 }); },
+      thud: (at = 0, v = 1) => { tone(140, 0.18, { at, vol: 0.6 * v, slide: -80 }); noise(0.05, { at, freq: 900, vol: 0.4 * v, q: 1 }); },
       win: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.22, { type: "triangle", at: i * 0.09, vol: 0.4 })),
       jackpot: () => {
         [523, 659, 784, 1047, 784, 1047, 1319, 1568].forEach((f, i) => tone(f, 0.25, { type: "square", at: i * 0.1, vol: 0.18 }));
@@ -143,9 +198,9 @@
       cx.clearRect(0, 0, innerWidth, innerHeight);
       parts = parts.filter(p => p.y < innerHeight + 40 && p.life > 0);
       for (const p of parts) {
-        p.vy += 0.22; p.vx *= 0.99; p.x += p.vx; p.y += p.vy; p.r += p.vr; p.life--;
+        p.vy += p.light ? 0.04 : 0.22; p.vx *= p.light ? 0.92 : 0.99; p.x += p.vx; p.y += p.vy; p.r += p.vr; p.life--;
         cx.save(); cx.translate(p.x, p.y); cx.rotate(p.r);
-        cx.fillStyle = p.c; cx.globalAlpha = Math.min(1, p.life / 40);
+        cx.fillStyle = p.c; cx.globalAlpha = Math.min(1, p.life / (p.light ? 20 : 40));
         if (p.round) { cx.beginPath(); cx.arc(0, 0, p.w / 2, 0, 7); cx.fill(); }
         else cx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h * Math.abs(Math.cos(p.r * 2)));
         cx.restore();
@@ -153,6 +208,15 @@
       if (parts.length) requestAnimationFrame(frame); else { running = false; cx.clearRect(0, 0, innerWidth, innerHeight); }
     };
     return {
+      dust(x, y, n = 10) {
+        if (REDUCED) return;
+        for (let i = 0; i < n; i++) {
+          const a = randf(Math.PI * 1.05, Math.PI * 1.95), s = randf(1, 3.2);
+          parts.push({ x: x + randf(-20, 20), y, vx: Math.cos(a) * s * 1.6, vy: Math.sin(a) * s, r: 0, vr: 0, w: randf(2, 5), h: 0,
+            c: "rgba(225, 255, 235, .55)", life: randf(18, 34), round: true, light: true });
+        }
+        if (!running) { running = true; requestAnimationFrame(frame); }
+      },
       burst(x, y, n = 120, palette = COLORS.map(c => c.hex)) {
         if (REDUCED) return;
         for (let i = 0; i < n; i++) {
@@ -268,7 +332,7 @@
     els.clear.disabled = busy || !tb;
     els.double.disabled = busy || !tb || tb > state.balance;
     els.rebet.disabled = busy || !lastTotal || lastTotal > state.balance + tb;
-    els.roll.disabled = busy || !tb;
+    els.roll.disabled = (busy && !shake) || !tb;
     els.roll.classList.toggle("ready", !busy && tb > 0);
     els.sound.textContent = state.muted ? "🔇" : "🔊";
     renderStats();
@@ -439,36 +503,160 @@
   }
 
   // ---------- Rolling ----------
-  function roll() {
-    const tb = totalBet();
-    if (state.rolling || !tb) return;
+  // ---------- Shake, throw, roll ----------
+  // Hold ROLL (or Space) to shake the cup; let go to throw. A tap shakes briefly, then throws.
+  // How long you shake changes how hard the dice fly, never which colours come up.
+  const fx = {
+    tray: $("#tray"), wrap: $(".tray-wrap"), cup: $("#cup"), chute: $("#chute"), spot: $("#spotlight"),
+    announce: $("#announce"), power: $("#power"), label: $("#rollLabel"),
+  };
+  let shake = null;
+
+  function spotOn(on) {
+    if (on) {
+      const r = fx.tray.getBoundingClientRect();
+      fx.spot.style.setProperty("--sx", r.left + r.width / 2 + "px");
+      fx.spot.style.setProperty("--sy", r.top + r.height / 2 + "px");
+      fx.spot.style.setProperty("--sw", r.width * 0.62 + "px");
+      fx.spot.style.setProperty("--sh", r.height * 0.95 + "px");
+    }
+    fx.spot.classList.toggle("on", on);
+  }
+
+  function quake(px = 3) {
+    if (REDUCED) return;
+    fx.wrap.animate([
+      { transform: "translate(0,0)" }, { transform: `translate(${-px}px, ${px * 0.6}px)` },
+      { transform: `translate(${px * 0.8}px, ${-px * 0.4}px)` }, { transform: `translate(${-px * 0.4}px, ${px * 0.3}px)` }, { transform: "translate(0,0)" },
+    ], { duration: 260, easing: "ease-out" });
+  }
+
+  let announceTimer;
+  function announce(big, small, cls) {
+    clearTimeout(announceTimer);
+    fx.announce.className = "announce";
+    fx.announce.querySelector("b").textContent = big;
+    fx.announce.querySelector("small").textContent = small;
+    void fx.announce.offsetWidth;
+    fx.announce.classList.add("show", cls);
+    announceTimer = setTimeout(() => fx.announce.classList.remove("show"), cls === "jackpot" ? 3200 : 2000);
+  }
+
+  function startShake() {
+    if (state.rolling) return;
+    if (!totalBet()) { Sound.deny(); toast("Place a bet on a colour first"); return; }
     Sound.unlock(); clearFx();
     state.rolling = true; state.lastBets = { ...state.bets };
-    render(); setMsg("Rolling…");
+    if (REDUCED) { render(); throwDice(0.5); return; }
+    shake = { t0: performance.now(), power: 0, released: false, last: 0 };
+    render();
+    setMsg("Shaking… let go to throw!");
+    fx.label.textContent = "RELEASE!";
+    els.roll.classList.add("charging");
+    fx.tray.classList.add("rolling");
+    dice.forEach(d => d.slot.classList.add("in-cup"));
+    fx.cup.classList.remove("pour"); fx.cup.classList.add("show");
+    spotOn(true);
+    const loop = now => {
+      if (!shake) return;
+      const held = (now - shake.t0) / 1000;
+      shake.power = Math.min(1, held / 1.5);
+      const a = 0.35 + shake.power * 0.65;
+      fx.cup.style.transform = `translate(${Math.sin(now / 28) * 6 * a}px, ${Math.cos(now / 19) * 4 * a}px) rotate(${Math.sin(now / 33) * 14 * a}deg)`;
+      fx.power.style.transform = `scaleX(${shake.power})`;
+      if (now - shake.last > 95 - shake.power * 55) { Sound.shakeTick(shake.power); shake.last = now; }
+      if ((shake.released && held >= 0.55) || held >= 3) { release(); return; }
+      shake.raf = requestAnimationFrame(loop);
+    };
+    shake.raf = requestAnimationFrame(loop);
+  }
+  function endShake() { if (shake) shake.released = true; }
+  function release() {
+    const p = shake.power;
+    cancelAnimationFrame(shake.raf); shake = null;
+    els.roll.classList.remove("charging"); fx.label.textContent = "ROLL";
+    fx.power.style.transform = "scaleX(0)";
+    render();
+    throwDice(p);
+  }
 
+  function throwDice(power) {
     const results = [rand(6), rand(6), rand(6)];
-    const base = REDUCED ? 300 : 1500;
-    let maxDur = 0;
+    // Suspense when the first two dice match: the third takes its time.
+    const suspense = !REDUCED && results[0] === results[1];
+    setMsg("Rolling…");
+
+    fx.cup.style.transform = "";
+    fx.cup.classList.remove("show"); fx.cup.classList.add("pour");
+    Sound.whoosh();
+    navigator.vibrate?.(15);
+
+    const cr = fx.chute.getBoundingClientRect();
+    const mouth = { x: cr.right - 8, y: cr.bottom - 10 };
+    const delay = REDUCED ? 0 : 260; // cup tips before dice leave it
+    const base = REDUCED ? 300 : 1250 + power * 450;
+    let maxEnd = 0;
 
     dice.forEach((d, i) => {
-      const dur = base + (REDUCED ? 0 : i * 260 + rand(200));
-      maxDur = Math.max(maxDur, dur);
-      const [tx, ty] = FACE_ROT[FACES[results[i]]];
-      const spinsX = (REDUCED ? 0 : 3 + rand(3)) * 360 * (rand(2) ? 1 : -1);
-      const spinsY = (REDUCED ? 0 : 3 + rand(3)) * 360 * (rand(2) ? 1 : -1);
-      // Continue from current orientation so every roll spins a fresh amount.
-      d.rx = Math.round(d.rx / 360) * 360 + spinsX + tx;
-      d.ry = Math.round(d.ry / 360) * 360 + spinsY + ty;
-      const rz = randf(-14, 14);
-      d.slot.style.setProperty("--dur", dur + "ms");
-      ["dx1", "dx2", "dx3", "dx4"].forEach((k, j) => d.slot.style.setProperty("--" + k, randf(-40, 40) * (1 - j * 0.22) + "px"));
-      d.hop.classList.remove("rolling"); void d.hop.offsetWidth; d.hop.classList.add("rolling");
-      d.die.style.transform = `rotateZ(${rz}deg) rotateX(${d.rx}deg) rotateY(${d.ry}deg)`;
-      Sound.thud(dur / 1000 - 0.05);
-    });
-    Sound.rattle(maxDur / 1000 - 0.3);
+      let dur = base + (REDUCED ? 0 : i * 230 + rand(160));
+      if (suspense && i === 2) dur += 1500;
+      const start = delay + (REDUCED ? 0 : i * 70);
+      maxEnd = Math.max(maxEnd, start + dur);
 
-    setTimeout(() => resolve(results), maxDur + 120);
+      const [tx, ty] = FACE_ROT[FACES[results[i]]];
+      const spins = REDUCED ? 0 : 2 + Math.round(power * 4) + rand(2) + (suspense && i === 2 ? 3 : 0);
+      d.rx = Math.round(d.rx / 360) * 360 + spins * 360 * (rand(2) ? 1 : -1) + tx;
+      d.ry = Math.round(d.ry / 360) * 360 + (spins + rand(2)) * 360 * (rand(2) ? 1 : -1) + ty;
+      d.slot.style.setProperty("--dur", dur + "ms");
+      d.slot.style.setProperty("--ease", suspense && i === 2 ? "cubic-bezier(.08,.75,.12,1)" : "cubic-bezier(.17,.67,.24,1.02)");
+
+      setTimeout(() => {
+        d.slot.classList.remove("in-cup");
+        d.die.style.transform = `rotateZ(${randf(-14, 14)}deg) rotateX(${d.rx}deg) rotateY(${d.ry}deg)`;
+        if (REDUCED) return;
+        const sr = d.slot.getBoundingClientRect();
+        const sx = mouth.x - (sr.left + sr.width / 2), sy = mouth.y - (sr.top + sr.height / 2);
+        const h = 34 + power * 46, j = () => randf(-16, 16);
+        const up = "cubic-bezier(.25,.7,.45,1)", down = "cubic-bezier(.55,0,.75,.35)";
+        d.hop.getAnimations().forEach(a => a.cancel());
+        d.hop.animate([
+          { transform: `translate3d(${sx}px, ${sy}px, 0) scale(.55)`, opacity: 0, easing: down },
+          { transform: `translate3d(${sx * 0.75}px, ${sy * 0.6}px, 30px) scale(.85)`, opacity: 1, offset: 0.08, easing: down },
+          { transform: `translate3d(${sx * 0.42 + j()}px, 0, 0) scale(1)`, offset: 0.22, easing: up },
+          { transform: `translate3d(${sx * 0.22 + j()}px, ${-h}px, 40px)`, offset: 0.35, easing: down },
+          { transform: `translate3d(${sx * 0.08 + j()}px, 0, 0)`, offset: 0.48, easing: up },
+          { transform: `translate3d(${j() * 0.5}px, ${-h * 0.4}px, 20px)`, offset: 0.58, easing: down },
+          { transform: `translate3d(${j() * 0.2}px, 0, 0)`, offset: 0.67, easing: up },
+          { transform: `translate3d(0, ${-h * 0.12}px, 0)`, offset: 0.73, easing: down },
+          { transform: "translate3d(0, 0, 0)", offset: 0.8 },
+          { transform: "translate3d(0, 0, 0)" },
+        ], { duration: dur });
+        d.slot.querySelector(".die-shadow").animate([{ opacity: 0 }, { opacity: 0, offset: 0.15 }, { opacity: 1 }], { duration: dur * 0.5 });
+
+        // Impacts: sound, dust and a little tray shake, softer each bounce.
+        [[0.22, 1], [0.48, 0.6], [0.67, 0.35], [0.8, 0.15]].forEach(([k, v]) => {
+          Sound.thud(dur * k / 1000, v);
+          setTimeout(() => {
+            const r = d.slot.getBoundingClientRect();
+            Confetti.dust(r.left + r.width / 2, r.bottom, Math.round(10 * v));
+            if (v >= 0.6) quake(2.5 * v);
+          }, dur * k);
+        });
+      }, start);
+    });
+    if (!REDUCED) Sound.rattle(0.5);
+
+    if (suspense) {
+      const firstTwo = delay + 70 + base + 230 + 160; // roughly when die 2 settles
+      setTimeout(() => {
+        const c = COLORS[results[0]];
+        setMsg(`Two ${c.name}s… and the last one?`, "suspense");
+        fx.tray.classList.add("suspense");
+        Sound.ooh(); Sound.drumroll(Math.max(0.6, (maxEnd - firstTwo) / 1000 - 0.1));
+      }, firstTwo * 0.82);
+    }
+
+    setTimeout(() => resolve(results), maxEnd + 120);
   }
 
   function resolve(results) {
@@ -505,20 +693,34 @@
     // Feedback
     const names = results.map(r => COLORS[r].name).join(" · ");
     const tr = $("#tray").getBoundingClientRect();
+    const hitDouble = COLORS.some((c, i) => counts[i] === 2 && state.lastBets[c.id]);
+    const triple = counts.some(k => k === 3);
+    fx.tray.classList.remove("rolling", "suspense");
+    fx.cup.classList.remove("pour");
+    spotOn(false);
+    Sound.cymbal();
     if (jackpot) {
+      announce("JACKPOT!", `+${fmt(net)} coins`, "jackpot");
+      fx.tray.classList.add("celebrate"); setTimeout(() => fx.tray.classList.remove("celebrate"), 3200);
+      Sound.cheer(true); quake(6);
       setMsg(`JACKPOT! ${names} · +${fmt(net)}`, "jackpot"); Sound.jackpot();
       Confetti.burst(innerWidth / 2, tr.top + tr.height / 2, 260);
       setTimeout(() => Confetti.burst(innerWidth * 0.2, innerHeight * 0.4, 120), 300);
       setTimeout(() => Confetti.burst(innerWidth * 0.8, innerHeight * 0.4, 120), 550);
       navigator.vibrate?.([60, 40, 60, 40, 120]);
     } else if (net > 0) {
+      announce(hitDouble ? "DOUBLE!" : "WIN!", `+${fmt(net)} coins`, "win");
+      fx.tray.classList.add("celebrate"); setTimeout(() => fx.tray.classList.remove("celebrate"), 2000);
+      Sound.cheer(net >= staked);
       setMsg(`${names} · You win ${fmt(net)}!`, "win"); Sound.win();
       Confetti.burst(innerWidth / 2, tr.top + tr.height / 2, net >= staked * 2 ? 180 : 90);
       if (s.streak >= 3) toast(`🔥 ${s.streak} wins in a row!`);
     } else if (net === 0) {
+      announce("PUSH", "you broke even", "even");
       setMsg(`${names} · Broke even`, "");
     } else {
-      setMsg(`${names} · ${returned ? "Lost " + fmt(-net) : "No match — better luck next roll"}`, "lose"); Sound.lose();
+      announce(triple ? "TRIPLE " + COLORS[results[0]].name.toUpperCase() : "NO LUCK", `−${fmt(-net)} coins`, "lose");
+      setMsg(`${names} · ${returned ? "Lost " + fmt(-net) : "No match — better luck next roll"}`, "lose"); Sound.lose(); Sound.groan();
     }
 
     animateBalance(state.balance);
@@ -530,12 +732,16 @@
   }
 
   // ---------- Wiring ----------
-  els.roll.addEventListener("click", roll);
+  // Pointer: press to shake, let go anywhere to throw. Keyboard click (Enter) = tap.
+  els.roll.addEventListener("pointerdown", e => { if (e.button === 0) { e.preventDefault(); startShake(); } });
+  ["pointerup", "pointercancel", "blur"].forEach(ev => addEventListener(ev, endShake));
+  els.roll.addEventListener("click", e => { if (e.detail === 0) { startShake(); endShake(); } });
+  els.roll.addEventListener("contextmenu", e => e.preventDefault());
   els.undo.addEventListener("click", undo);
   els.clear.addEventListener("click", () => clearBets());
   els.double.addEventListener("click", doubleBets);
   els.rebet.addEventListener("click", rebet);
-  els.sound.addEventListener("click", () => { state.muted = !state.muted; render(); save(); if (!state.muted) Sound.click(); });
+  els.sound.addEventListener("click", () => { state.muted = !state.muted; Sound.setMuted(state.muted); render(); save(); if (!state.muted) Sound.click(); });
   $("#historyStrip").addEventListener("click", () => $("#log").scrollIntoView({ behavior: REDUCED ? "auto" : "smooth" }));
   $("#btnClearHist").addEventListener("click", () => {
     if (state.history.length) $("#confirmClear").showModal();
@@ -554,7 +760,8 @@
     if (document.querySelector("dialog[open]") || e.metaKey || e.ctrlKey || e.altKey) return;
     const k = e.key.toLowerCase();
     if (k >= "1" && k <= "6") { placeBet(COLORS[+k - 1].id); }
-    else if (k === " " || k === "enter") { if (e.target.closest?.("button") && k === "enter") return; e.preventDefault(); roll(); }
+    else if (k === " ") { e.preventDefault(); if (!e.repeat) startShake(); }
+    else if (k === "enter") { if (e.target.closest?.("button")) return; e.preventDefault(); startShake(); endShake(); }
     else if (k === "backspace") { e.preventDefault(); undo(); }
     else if (k === "c") clearBets();
     else if (k === "d") doubleBets();
@@ -568,7 +775,7 @@
   });
 
   // Stop Space from also "clicking" whichever button has focus.
-  addEventListener("keyup", e => { if (e.key === " ") e.preventDefault(); });
+  addEventListener("keyup", e => { if (e.key === " ") { e.preventDefault(); endShake(); } });
 
   // ---------- Boot ----------
   const returning = load();
