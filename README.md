@@ -1,22 +1,20 @@
 # COLOR-GAME
 
-A polished, browser-based take on the classic Filipino *perya* **Color Game**: bet on colours, roll three colour dice, and win.
+An immersive 3D version of the Filipino *perya* **Color Game**. Shake the dice cup, throw three colour dice down the wooden chute, and watch where they land. There's no betting: it's just the game.
 
-**Play:** open `index.html` in any modern browser. No build step and no dependencies. You can also serve the folder from any static host, such as GitHub Pages.
+**Play:** open `index.html` in a modern browser (it loads three.js and cannon.js from cdnjs, so it needs an internet connection).
 
-## Rules
-- Pick a chip (10 / 50 / 100 / 500 / 1K) and tap colours to bet. Right-click or long-press a colour to take a chip back.
-- Hold **ROLL** (or Space) to shake the dice cup, then release to throw the dice down the chute. A tap also works. Shaking changes how hard the dice fly, never the odds.
-- Three dice land. Each die showing your colour pays your bet once more: 1 match pays 1:1, 2 pays 2:1, 3 pays 3:1 (jackpot).
-- No match loses the bet. If you go broke, you get a free refill. Play money only.
+## How it plays
+- Hold **ROLL** (or hold Space) to shake the cup at the top of the chute, then let go to throw. A tap works too.
+- The dice slide down the chute, tumble across the felt, and settle. The colours that come up light up on the panels along the back rail.
+- Two of a kind is a **Double**, three is a **Triple**. If the first two dice match, the last one rolls in slow motion with a drumroll.
+- **History** keeps the last 100 rolls: each roll's colours, how often each colour has come up, how many rolls since each was last seen (❄ marks a colour missing for 8 or more), and a filter by colour.
 
-## Features
-- 3D dice thrown from a shaker cup down a wooden chute, bouncing with dust puffs and tray shake, driven by unbiased `crypto` randomness
-- Immersive table: spotlight while rolling, chasing marquee bulbs, a suspense slow-mo with drumroll when the first two dice match, and a JACKPOT / DOUBLE / WIN announcer
-- Fairground crowd ambience that reacts to the roll (ooh, cheers, groans)
-- Synthesized sound effects (Web Audio, no audio files), confetti, and animated payouts
-- Undo, clear, double, and rebet; stats; colour-frequency chart
-- **Winning colours history** of the last 100 rounds: each roll's colours, doubles and triples, your result, and the time. It also shows how many rounds each colour won and how long ago it last appeared (❄ marks a colour missing for 8 or more rounds). Click a colour to filter the list.
-- Saves your balance and stats in the browser
-- Keyboard: `1`–`6` bet, `Space` roll, `Backspace` undo, `R` rebet, `D` double, `C` clear, `←/→` chip, `M` mute, `H` help
-- Responsive layout for phone and desktop; colour-blind-friendly symbols; respects reduced-motion settings
+## Under the hood
+- Real-time 3D scene with three.js: a striped tent, string lights, a neon sign, a ferris wheel on the horizon, soft shadows, a camera that follows the throw, and drag or pinch to look around.
+- Rigid-body physics with cannon.js. Each throw is simulated, then played back in sync with impact sounds, dust and camera shake.
+- **Fair results:** each die's colour is drawn first with `crypto.getRandomValues`, and the die's faces are then recoloured so the face that lands on top shows that colour. The motion is fully physical, and every colour has exactly a 1 in 6 chance.
+- All sound is synthesized with Web Audio: crowd ambience, cup rattle, dice clacks and thuds, drumroll, cheers.
+- History and sound settings are saved in the browser.
+
+Keyboard: `Space` hold to shake · `Enter` quick roll · `L` history · `M` sound · `H` help
