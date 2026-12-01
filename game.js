@@ -56,7 +56,31 @@
 
   // ---------- Sound (all synthesized) ----------
   const Sound = (() => {
-    let ctx, master, musicBus, musicMode = null, seq = null;
+    let ctx, master, musicBus, musicMode = null, seq = null, keepAlive = null;
+    const MUSIC_VOL = 0.8;
+    // iPhone/iPad: Web Audio only starts from a tap that has ended (touchend/click), and it is muted by
+    // the ring/silent switch unless the page is also playing an ordinary <audio> element. So on each
+    // gesture we resume the context, play a one-sample buffer, and keep a silent <audio> loop going.
+    function silentWavURL() {
+      const rate = 8000, n = rate / 2, buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf);
+      const str = (o, t) => [...t].forEach((ch, i) => v.setUint8(o + i, ch.charCodeAt(0)));
+      str(0, "RIFF"); v.setUint32(4, 36 + n * 2, true); str(8, "WAVE"); str(12, "fmt ");
+      v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, rate, true);
+      v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); str(36, "data"); v.setUint32(40, n * 2, true);
+      return URL.createObjectURL(new Blob([buf], { type: "audio/wav" }));
+    }
+    function gestureUnlock() {
+      if (state.muted) return;
+      try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch (_) {}
+      const c = ensure(); if (!c) return;
+      if (c.state !== "running") c.resume();
+      const b = c.createBufferSource(); b.buffer = c.createBuffer(1, 1, 22050); b.connect(c.destination); b.start(0);
+      try {
+        if (!keepAlive) { keepAlive = new Audio(silentWavURL()); keepAlive.loop = true; keepAlive.setAttribute("playsinline", ""); }
+        if (keepAlive.paused) keepAlive.play().catch(() => {});
+      } catch (_) {}
+    }
+    ["touchend", "click", "keydown", "pointerup"].forEach(ev => addEventListener(ev, gestureUnlock, { capture: true, passive: true }));
     const ensure = () => {
       if (state.muted) return null;
       if (!ctx) {
@@ -64,7 +88,7 @@
         if (!AC) return null;
         ctx = new AC();
         master = ctx.createGain(); master.gain.value = 0.35; master.connect(ctx.destination);
-        musicBus = ctx.createGain(); musicBus.gain.value = state.music ? 0.55 : 0; musicBus.connect(master);
+        musicBus = ctx.createGain(); musicBus.gain.value = state.music ? MUSIC_VOL : 0; musicBus.connect(master);
         ambience();
         if (musicMode) startSeq();
       }
@@ -161,6 +185,7 @@
     };
     return {
       unlock: ensure,
+      gestureUnlock,
       setMuted(m) {
         if (!ctx) { if (!m) ensure(); return; }
         master.gain.setTargetAtTime(m ? 0 : 0.35, ctx.currentTime, 0.05);
@@ -199,7 +224,7 @@
         if (!mode) { clearInterval(seq?.timer); seq = null; return; }
         startSeq();
       },
-      setMusicOn(on) { if (musicBus) musicBus.gain.setTargetAtTime(on ? 0.55 : 0, ctx.currentTime, 0.1); },
+      setMusicOn(on) { if (musicBus) musicBus.gain.setTargetAtTime(on ? MUSIC_VOL : 0, ctx.currentTime, 0.1); },
       jackpot() {
         [523, 659, 784, 1047, 784, 1047, 1319, 1568].forEach((f, i) => tone(f, 0.25, { type: "square", at: i * 0.1, vol: 0.18 }));
         for (let i = 0; i < 10; i++) tone(randf(2000, 4000), 0.08, { at: 0.8 + i * 0.06, vol: 0.12 });
@@ -1220,8 +1245,9 @@
   const btnMusic = $("#btnMusic");
   const syncMusicBtn = () => { btnMusic.setAttribute("aria-pressed", String(state.music)); btnMusic.title = state.music ? "Music on (N)" : "Music off (N)"; };
   btnMusic.addEventListener("click", () => { state.music = !state.music; Sound.unlock(); Sound.setMusicOn(state.music); syncMusicBtn(); save(); });
-  // Start the lounge music on the first interaction (browsers block audio before that).
-  addEventListener("pointerdown", () => { Sound.unlock(); if (!state.rolling) Sound.music("chill"); }, { once: true });
+  // Start the lounge music with the first tap (browsers block audio before that).
+  const firstTap = () => { Sound.gestureUnlock(); if (!state.rolling) Sound.music("chill"); };
+  ["touchend", "click", "keydown"].forEach(ev => addEventListener(ev, firstTap, { once: true, passive: true }));
   els.btnHistory.addEventListener("click", () => setDrawer(!els.drawer.classList.contains("open")));
   $("#btnCloseDrawer").addEventListener("click", () => setDrawer(false));
   $("#btnClearHist").addEventListener("click", () => { if (state.history.length) $("#confirmClear").showModal(); });
