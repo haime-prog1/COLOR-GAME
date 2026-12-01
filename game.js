@@ -17,6 +17,7 @@
   ];
   const STORE_KEY = "colorgame3d.v1";
   const HISTORY_MAX = 100;
+  // Reduced motion only removes camera shake. The roll itself always plays: it is the game.
   const REDUCED = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   // Stall geometry (world units; a die is 1 unit).
@@ -347,9 +348,13 @@
 
   // Dice cup, sitting at the top of the chute.
   const cupPivot = new THREE.Group();
-  cupPivot.position.set(0, CHUTE_TOP.y + 0.2, CHUTE_TOP.z - 0.25);
+  cupPivot.position.set(0, CHUTE_TOP.y + 1.1, CHUTE_TOP.z - 0.25);
   scene.add(cupPivot);
   const cup = new THREE.Group(); cupPivot.add(cup);
+  const CUP_SCALE = 1.5;
+  cup.scale.setScalar(CUP_SCALE);
+  // Where the dice sit inside the cup (cup-local units): two on the bottom, one on top.
+  const IN_CUP = [new THREE.Vector3(-0.42, 0.47, 0.03), new THREE.Vector3(0.42, 0.47, -0.03), new THREE.Vector3(0, 1.24, 0)];
   {
     const bandTex = canvasTex(256, 128, (g, w, h) => {
       const v = g.createLinearGradient(0, 0, w, 0);
@@ -523,16 +528,15 @@
   }
 
   // Run the whole throw ahead of time and record it at 60 fps.
-  function simulate(power) {
+  // starts: where each die leaves the cup ({p, q, v}), so playback continues the pour seamlessly.
+  function simulate(power, starts) {
     let fallback = null;
     for (let attempt = 0; attempt < 16; attempt++) {
       bodies.forEach((b, i) => {
-        // Single file down the chute so tumbling dice can't wedge between the rails.
-        const z = CHUTE_TOP.z + 0.75 + i * 1.25 + randf(-0.05, 0.05);
-        const bedY = CHUTE_TOP.y - (z - CHUTE_TOP.z) * Math.tan(chuteAngle);
-        b.position.set(randf(-0.5, 0.5), bedY + 1.05, z);
-        b.quaternion.setFromEuler(randf(0, 6.3), randf(0, 6.3), randf(0, 6.3));
-        b.velocity.set(randf(-0.4, 0.4), randf(-0.5, 0.3), 1.2 + power * 3 + randf(0, 0.8));
+        const st = starts[i];
+        b.position.set(st.p.x, st.p.y, st.p.z);
+        b.quaternion.set(st.q.x, st.q.y, st.q.z, st.q.w);
+        b.velocity.set(st.v.x + randf(-0.5, 0.5), st.v.y + randf(-0.4, 0.4), st.v.z + randf(-0.4, 0.6));
         const s = 5 + power * 10;
         b.angularVelocity.set(randf(-s, s), randf(-s, s), randf(-s, s));
         b.force.set(0, 0, 0); b.torque.set(0, 0, 0);
@@ -589,7 +593,6 @@
     s.visible = false; scene.add(s); return { s, v: new THREE.Vector3(), life: 0 };
   });
   function dust(pos, strength) {
-    if (REDUCED) return;
     const n = Math.round(3 + strength * 5);
     for (let k = 0; k < n; k++) {
       const p = dustPool.find(d => d.life <= 0); if (!p) return;
@@ -605,7 +608,6 @@
   const dummy = new THREE.Object3D(), confCol = new THREE.Color();
   confData.forEach((c, i) => { dummy.scale.setScalar(0); dummy.updateMatrix(); confetti.setMatrixAt(i, dummy.matrix); confetti.setColorAt(i, confCol.set(COLORS[i % 6].hex)); });
   function burst(center, n) {
-    if (REDUCED) return;
     let spawned = 0;
     for (const c of confData) {
       if (spawned >= n) break;
@@ -658,10 +660,10 @@
     const dicePos = dice.map(d => d.mesh.position);
     const centroid = new THREE.Vector3(); dicePos.forEach(p => centroid.add(p)); centroid.multiplyScalar(1 / 3);
     if (camMode === "result" && now > resultUntil) camMode = "idle";
-    if (REDUCED && camMode !== "idle") camMode = "idle";
     switch (camMode) {
       case "shake":
-        want.target.set(0, 3.2, -6.5); want.radius = baseRadius * 0.72; want.phi = 1.12; want.theta = 0.28; break;
+        // Look down into the cup so the rattling dice are visible.
+        want.target.set(0, 7.3, -9.6); want.radius = Math.max(8, baseRadius * 0.52); want.phi = 0.78; want.theta = 0.3; break;
       case "roll":
         want.target.set(centroid.x * 0.6, Math.max(0.6, centroid.y * 0.5), centroid.z * 0.6 - 0.5); want.radius = baseRadius * 0.8; want.phi = 1.0; want.theta = 0.12; break;
       case "suspense": {
@@ -674,19 +676,14 @@
         want.target.set(0, portrait ? 0.4 : 1, portrait ? -0.2 : -0.6); want.radius = baseRadius; want.phi = portrait ? 0.82 : 1.08; want.theta = Math.sin(now / 9000) * 0.12;
     }
     const free = camMode === "idle" || camMode === "result";
-    const k = 1 - Math.exp(-dt * (camMode === "suspense" ? 2 : 2.6));
+    const k = 1 - Math.exp(-dt * (camMode === "suspense" ? 2 : camMode === "shake" ? 4 : 2.6));
     cam.theta = lerp(cam.theta, want.theta + (free ? user.theta : 0), k);
     cam.phi = lerp(cam.phi, clamp(want.phi + (free ? user.phi : 0), 0.35, 1.42), k);
     cam.radius = lerp(cam.radius, want.radius * (free ? user.zoom : 1), k);
     cam.target.lerp(want.target, k);
     const sp = Math.sin(cam.phi);
     camera.position.set(cam.target.x + cam.radius * sp * Math.sin(cam.theta), cam.target.y + cam.radius * Math.cos(cam.phi), cam.target.z + cam.radius * sp * Math.cos(cam.theta));
-    // Inside the tent, stay under the roof.
-    const cp = camera.position;
-    if (Math.abs(cp.x) < 9.2 && cp.z < 7.2 && cp.z > -13.2) {
-      const roofY = 7.4 + 3 * (1 - Math.max(Math.abs(cp.x) / 8.6, Math.abs(cp.z + 3) / 9.6));
-      cp.y = Math.min(cp.y, roofY - 0.6);
-    }
+    if (REDUCED) shakeAmp = 0;
     if (shakeAmp > 0.001) { camera.position.x += randf(-1, 1) * shakeAmp; camera.position.y += randf(-1, 1) * shakeAmp; shakeAmp *= Math.exp(-dt * 9); }
     camera.lookAt(cam.target);
   }
@@ -755,11 +752,21 @@
   }
 
   // ---------- Roll flow: shake → throw → playback → result ----------
-  let shake = null, play = null, cupTip = 0, cupTipWant = 0;
+  let shake = null, pour = null, play = null, cupTip = 0, cupTipWant = 0;
 
   function resetPanels() {
     panels.forEach(p => { if (p.count) { p.count = 0; drawPanel(p); } });
     winLight.intensity = 0;
+  }
+
+  const tmpM = new THREE.Vector3(), cupQ = new THREE.Quaternion();
+  // Put each die in the cup: its slot, plus jiggle while shaking and a slide toward the mouth while pouring.
+  function placeInCup(d, i, jig, slide) {
+    tmpM.copy(IN_CUP[i]);
+    tmpM.x += d.jx * jig; tmpM.z += d.jz * jig; tmpM.y += Math.abs(d.jy) * jig + slide;
+    cup.localToWorld(tmpM);
+    cup.getWorldQuaternion(cupQ);
+    return { p: tmpM.clone(), q: cupQ.clone().multiply(d.cupQ) };
   }
 
   function startShake() {
@@ -768,10 +775,16 @@
     state.rolling = true;
     resetPanels();
     els.announce.classList.remove("show");
-    if (REDUCED) { throwDice(0.5); return; }
-    shake = { t0: performance.now(), power: 0, released: false, last: 0 };
+    shake = { t0: performance.now(), power: 0, released: false, last: 0, gather: 0 };
     camMode = "shake"; user.theta = user.phi = 0; user.zoom = 1;
-    dice.forEach(d => (d.mesh.visible = false));
+    // Scoop the dice off the felt into the cup.
+    dice.forEach(d => {
+      d.mesh.visible = true;
+      d.from = d.mesh.position.clone(); d.fromQ = d.mesh.quaternion.clone();
+      d.cupQ = new THREE.Quaternion().setFromEuler(new THREE.Euler(randf(-0.15, 0.15), randf(0, 6.3), randf(-0.15, 0.15)));
+      d.jx = d.jy = d.jz = 0;
+    });
+    Sound.whoosh();
     els.label.textContent = "RELEASE!"; els.roll.classList.add("charging"); els.roll.classList.remove("ready");
     els.lastLabel.textContent = "Shaking… let go to throw";
   }
@@ -783,33 +796,60 @@
     const a = 0.35 + shake.power * 0.65;
     cup.position.set(Math.sin(now / 27) * 0.12 * a, Math.abs(Math.sin(now / 45)) * 0.25 * a, Math.cos(now / 21) * 0.1 * a);
     cup.rotation.set(Math.sin(now / 31) * 0.22 * a, 0, Math.cos(now / 37) * 0.22 * a);
+    cup.updateMatrixWorld(true);
+    shake.gather = Math.min(1, held / 0.45);
+    const g = 1 - Math.pow(1 - shake.gather, 3);
+    dice.forEach((d, i) => {
+      // Dice rattle around inside: small hops and spins, harder the longer you shake.
+      if (Math.random() < 0.35) { d.jx = randf(-0.12, 0.12); d.jy = randf(0, 0.35) * a; d.jz = randf(-0.12, 0.12); }
+      d.cupQ.multiply(tmpQ.setFromEuler(new THREE.Euler(randf(-0.08, 0.08) * a, randf(-0.3, 0.3) * a, randf(-0.08, 0.08) * a)));
+      const t = placeInCup(d, i, g, 0);
+      if (g < 1) {
+        d.mesh.position.lerpVectors(d.from, t.p, g); d.mesh.position.y += Math.sin(g * Math.PI) * 2.5;
+        d.mesh.quaternion.copy(d.fromQ).slerp(t.q, g);
+      } else { d.mesh.position.copy(t.p); d.mesh.quaternion.copy(t.q); }
+    });
     els.power.style.transform = `scaleX(${shake.power})`;
     if (now - shake.last > 95 - shake.power * 55) { Sound.shakeTick(shake.power); shake.last = now; }
-    if ((shake.released && held >= 0.5) || held >= 3) {
+    if ((shake.released && held >= 0.7) || held >= 3) {
       const p = shake.power; shake = null;
       cup.position.set(0, 0, 0); cup.rotation.set(0, 0, 0);
       els.roll.classList.remove("charging"); els.label.textContent = "ROLL"; els.power.style.transform = "scaleX(0)";
-      throwDice(p);
+      els.roll.disabled = true;
+      pour = { power: p, results: [rand(6), rand(6), rand(6)] };
+      cupTipWant = 1;
+      Sound.whoosh(); navigator.vibrate?.(15);
+      els.lastLabel.textContent = "Pouring…";
     }
   }
 
-  function throwDice(power) {
-    els.roll.disabled = true;
-    const results = [rand(6), rand(6), rand(6)];
-    const r = simulate(power);
+  // The cup tips forward; the dice ride along and slide to the mouth, then fall out onto the chute.
+  const HANDOVER_TIP = 0.62;
+  function updatePour() {
+    if (!pour) return;
+    cupPivot.updateMatrixWorld(true);
+    const slide = cupTip * 0.5;
+    dice.forEach((d, i) => { const t = placeInCup(d, i, 0, slide); d.mesh.position.copy(t.p); d.mesh.quaternion.copy(t.q); });
+    if (cupTip < HANDOVER_TIP) return;
+    // Hand over to physics from exactly where the dice are, moving the way the cup flings them.
+    const fling = new THREE.Vector3(0, 1, 0).applyQuaternion(cupQ).multiplyScalar(2 + pour.power * 3);
+    const starts = dice.map(d => ({ p: d.mesh.position.clone(), q: d.mesh.quaternion.clone(), v: new THREE.Vector3(fling.x, Math.min(fling.y, 0) - 1, fling.z + 1 + pour.power * 2) }));
+    const { power, results } = pour; pour = null;
+    throwDice(power, results, starts);
+  }
+
+  function throwDice(power, results, starts) {
+    const r = simulate(power, starts);
     // Recolour each die so the face that lands on top shows its drawn colour.
     dice.forEach((d, i) => {
       const up = r.up[i], j = d.map.indexOf(results[i]);
       [d.map[up], d.map[j]] = [d.map[j], d.map[up]];
       d.mesh.material = d.map.map(c => faceMats[c]);
     });
-    cupTipWant = 1;
-    Sound.whoosh(); setTimeout(() => Sound.slide(), 250);
-    navigator.vibrate?.(15);
+    setTimeout(() => Sound.slide(), 120);
     els.lastLabel.textContent = "Rolling…";
     camMode = "roll";
-    play = { r, results, t: 0, hit: 0, speed: 1, delay: REDUCED ? 0 : 0.28, suspense: false, suspenseDie: -1, started: false };
-    if (REDUCED) play.t = r.frames.length - 1;
+    play = { r, results, t: 0, hit: 0, speed: 1, delay: 0, suspense: false, suspenseDie: -1, started: false };
   }
 
   function applyFrame(f) {
@@ -831,7 +871,7 @@
     const r = play.r, end = r.frames.length - 1;
 
     // Suspense: two settled dice share a colour while the third is still moving.
-    if (!play.suspense && !REDUCED) {
+    if (!play.suspense) {
       const settled = [0, 1, 2].filter(i => r.settle[i] <= play.t);
       if (settled.length === 2 && play.results[settled[0]] === play.results[settled[1]]) {
         const odd = [0, 1, 2].find(i => !settled.includes(i));
@@ -906,8 +946,9 @@
     updatePlay(dt);
 
     // Cup tips forward to pour, then rights itself.
-    cupTip = lerp(cupTip, cupTipWant, 1 - Math.exp(-dt * (cupTipWant ? 9 : 3)));
-    cupPivot.rotation.x = cupTip * 1.9;
+    cupTip = cupTipWant ? Math.min(1, cupTip + dt * 1.9) : Math.max(0, cupTip - dt * 1.2);
+    cupPivot.rotation.x = Math.sin(cupTip * Math.PI / 2) * 1.9;
+    updatePour();
 
     // Marquee chase; faster while rolling, rainbow after a double or triple.
     chase += dt * (state.rolling ? 14 : 3);

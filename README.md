@@ -5,7 +5,7 @@ An immersive 3D version of the Filipino *perya* **Color Game**. Shake the dice c
 **Play:** open `index.html` in a modern browser (it loads three.js and cannon.js from cdnjs, so it needs an internet connection).
 
 ## How it plays
-- Hold **ROLL** (or hold Space) to shake the cup at the top of the chute, then let go to throw. A tap works too.
+- Hold **ROLL** (or hold Space): the dice are scooped into the cup and rattle inside while you shake. Let go and the cup tips, pouring the dice down the chute. A tap works too.
 - The dice slide down the chute, tumble across the felt, and settle. The colours that come up light up on the panels along the back rail.
 - Two of a kind is a **Double**, three is a **Triple**. If the first two dice match, the last one rolls in slow motion with a drumroll.
 - **History** keeps the last 100 rolls: each roll's colours, how often each colour has come up, how many rolls since each was last seen (❄ marks a colour missing for 8 or more), and a filter by colour.
