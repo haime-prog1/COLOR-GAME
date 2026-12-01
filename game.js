@@ -274,17 +274,23 @@
     for (let i = 0; i < 4000; i++) { g.fillStyle = `rgba(${randf(20, 90) | 0},${randf(15, 50) | 0},${randf(10, 35) | 0},${randf(0.2, 0.6)})`; g.fillRect(randf(0, w), randf(0, h), randf(1, 3), randf(1, 3)); }
   }, { repeat: [14, 14] });
 
+  // Dice faces use deeper, saturated versions of each colour so they read clearly under the lights.
+  const DIE_HEX = { red: "#c8102e", yellow: "#f2b705", green: "#0b8a3e", blue: "#1446c8", pink: "#d4168f", white: "#f2f0ea" };
   const faceTex = COLORS.map(c => canvasTex(256, 256, (g, w) => {
-    g.fillStyle = c.hex; g.fillRect(0, 0, w, w);
+    g.fillStyle = DIE_HEX[c.id]; g.fillRect(0, 0, w, w);
     const r = g.createRadialGradient(w * 0.35, w * 0.3, 10, w / 2, w / 2, w * 0.75);
-    r.addColorStop(0, "rgba(255,255,255,.35)"); r.addColorStop(1, "rgba(0,0,0,.12)");
+    r.addColorStop(0, "rgba(255,255,255,.12)"); r.addColorStop(1, "rgba(0,0,0,.18)");
     g.fillStyle = r; g.fillRect(0, 0, w, w);
-    g.strokeStyle = "rgba(255,255,255,.45)"; g.lineWidth = 6; g.strokeRect(22, 22, w - 44, w - 44);
-    g.font = `${w * 0.5}px "Segoe UI Symbol", "Apple Symbols", "Noto Sans Symbols 2", sans-serif`;
+    g.strokeStyle = c.id === "white" ? "rgba(0,0,0,.18)" : "rgba(255,255,255,.28)"; g.lineWidth = 6; g.strokeRect(22, 22, w - 44, w - 44);
+    g.font = `bold ${w * 0.52}px "Segoe UI Symbol", "Apple Symbols", "Noto Sans Symbols 2", sans-serif`;
     g.textAlign = "center"; g.textBaseline = "middle";
-    g.fillStyle = "rgba(0,0,0,.3)"; g.fillText(c.sym, w / 2, w / 2 + 8);
+    // Light symbol on dark faces, dark symbol on yellow and white.
+    const light = c.id !== "yellow" && c.id !== "white";
+    g.fillStyle = light ? "rgba(255,255,255,.85)" : "rgba(0,0,0,.55)";
+    g.fillText(c.sym, w / 2, w / 2 + 8);
   }));
-  const faceMats = faceTex.map(t => new THREE.MeshStandardMaterial({ map: t, roughness: 0.32, metalness: 0.02 }));
+  // No tone mapping on the dice, so the filmic curve doesn't fade their colours.
+  const faceMats = faceTex.map(t => new THREE.MeshStandardMaterial({ map: t, roughness: 0.5, metalness: 0, toneMapped: false }));
 
   // ---------- Sky and far fairground ----------
   {
@@ -361,7 +367,7 @@
   const panels = COLORS.map((c, i) => {
     const cv = document.createElement("canvas"); cv.width = 256; cv.height = 192;
     const tex = new THREE.CanvasTexture(cv); tex.encoding = THREE.sRGBEncoding;
-    const mat = std({ map: tex, roughness: 0.4, emissive: new THREE.Color(c.hex), emissiveMap: tex, emissiveIntensity: 0.12 });
+    const mat = std({ map: tex, roughness: 0.4, toneMapped: false, emissive: new THREE.Color(c.hex), emissiveMap: tex, emissiveIntensity: 0.12 });
     const x = i < 3 ? -5.45 + i * 1.35 : 2.75 + (i - 3) * 1.35;
     const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1.25, 0.95), mat);
     mesh.position.set(x, 0.82, -IN_Z + 0.005);
@@ -374,11 +380,12 @@
   function drawPanel(p) {
     const g = p.cv.getContext("2d"), w = p.cv.width, h = p.cv.height;
     g.fillStyle = "#1a0d06"; g.fillRect(0, 0, w, h);
-    g.fillStyle = p.c.hex; g.beginPath(); g.roundRect ? g.roundRect(10, 10, w - 20, h - 20, 18) : g.rect(10, 10, w - 20, h - 20); g.fill();
-    g.fillStyle = "rgba(255,255,255,.25)"; g.fillRect(10, 10, w - 20, (h - 20) * 0.4);
-    g.textAlign = "center"; g.textBaseline = "middle"; g.fillStyle = "rgba(0,0,0,.4)";
+    g.fillStyle = DIE_HEX[p.c.id]; g.beginPath(); g.roundRect ? g.roundRect(10, 10, w - 20, h - 20, 18) : g.rect(10, 10, w - 20, h - 20); g.fill();
+    g.fillStyle = "rgba(255,255,255,.12)"; g.fillRect(10, 10, w - 20, (h - 20) * 0.4);
+    const ink = p.c.id === "yellow" || p.c.id === "white" ? "rgba(0,0,0,.6)" : "rgba(255,255,255,.9)";
+    g.textAlign = "center"; g.textBaseline = "middle"; g.fillStyle = ink;
     g.font = `96px "Segoe UI Symbol", "Apple Symbols", sans-serif`; g.fillText(p.c.sym, w / 2, h * 0.42);
-    g.font = `bold 30px Bungee, "Arial Black", sans-serif`; g.fillStyle = "rgba(0,0,0,.6)"; g.fillText(p.c.name.toUpperCase(), w / 2, h * 0.8);
+    g.font = `bold 30px Bungee, "Arial Black", sans-serif`; g.fillStyle = ink; g.fillText(p.c.name.toUpperCase(), w / 2, h * 0.8);
     if (p.count) {
       g.fillStyle = "#170b29"; g.beginPath(); g.arc(w - 46, 46, 34, 0, 7); g.fill();
       g.strokeStyle = "#ffcf4a"; g.lineWidth = 5; g.stroke();
