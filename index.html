@@ -15,6 +15,7 @@
 <body>
   <canvas id="scene" aria-label="3D colour game table"></canvas>
   <div class="vignette" aria-hidden="true"></div>
+  <div class="cat-stage" id="catStage" aria-hidden="true"></div>
 
   <header class="hud-top">
     <h1 class="logo" aria-label="Color Game">
@@ -25,6 +26,7 @@
       <button id="btnHistory" class="icon-btn wide" aria-label="Winning colours history" title="History (L)" aria-expanded="false" aria-controls="drawer">
         <span class="hist-ico" aria-hidden="true"><i></i><i></i><i></i></span><span class="lbl">History</span>
       </button>
+      <button id="btnMusic" class="icon-btn" aria-label="Toggle music" aria-pressed="true" title="Music (N)">🎵</button>
       <button id="btnSound" class="icon-btn" aria-label="Toggle sound" title="Sound (M)">🔊</button>
       <button id="btnHelp" class="icon-btn" aria-label="How to play" title="How to play (H)">?</button>
     </div>
@@ -64,7 +66,7 @@
       <li>The colours that come up light up on the board behind the table. Two of a kind is a <b>Double</b>, three is a <b>Triple</b>.</li>
       <li>Open <b>History</b> to see every roll, how often each colour has won and which colours have gone cold.</li>
     </ol>
-    <p class="keys"><kbd>Space</kbd> hold to shake · <kbd>Enter</kbd> quick roll · <kbd>L</kbd> history · <kbd>M</kbd> sound · drag to look around</p>
+    <p class="keys"><kbd>Space</kbd> hold to shake · <kbd>Enter</kbd> quick roll · <kbd>L</kbd> history · <kbd>M</kbd> sound · <kbd>N</kbd> music · drag to look around</p>
     <p class="fine">Every colour has an equal 1 in 6 chance on each die. How long you shake changes how hard the dice fly, never the result.</p>
     <form method="dialog"><button class="roll-btn small"><span><em>Let's roll</em></span></button></form>
   </dialog>
@@ -85,6 +87,7 @@
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/cannon.js/0.6.2/cannon.min.js"></script>
+  <script src="assets/cat-face.js"></script>
   <script src="game.js"></script>
 </body>
 </html>

@@ -31,6 +31,9 @@ button:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
 
 #scene { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
 #scene.dragging { cursor: grabbing; }
+/* Where the cat's own camera draws it: at the side of the screen, above the bottom HUD. */
+.cat-stage { position: fixed; right: max(8px, env(safe-area-inset-right, 0px)); bottom: calc(118px + env(safe-area-inset-bottom, 0px)); width: clamp(220px, 30vw, 420px); aspect-ratio: 0.82; pointer-events: none; }
+@media (max-width: 700px) { .cat-stage { width: 46vw; bottom: calc(176px + env(safe-area-inset-bottom, 0px)); right: 4px; } }
 .vignette { position: fixed; inset: 0; pointer-events: none; background: radial-gradient(ellipse at 50% 45%, transparent 55%, rgba(5, 1, 12, .65) 100%); }
 
 /* ---------- Top HUD ---------- */
@@ -55,6 +58,7 @@ button:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
   transition: transform .15s, background .15s;
 }
 .icon-btn.wide { padding: 0 14px; font-size: 14px; }
+.icon-btn[aria-pressed="false"] { opacity: .45; text-decoration: line-through; }
 .icon-btn:hover { background: rgba(60, 30, 100, .8); transform: translateY(-1px); }
 .hist-ico { display: inline-flex; gap: 2px; }
 .hist-ico i { width: 7px; height: 14px; border-radius: 2px; background: var(--red); }

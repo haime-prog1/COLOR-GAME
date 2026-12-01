@@ -8,7 +8,8 @@ An immersive 3D version of the Filipino *perya* **Color Game**. Shake the dice c
 - Hold **ROLL** (or hold Space): the dice are scooped into the cup and rattle inside while you shake. Let go and the cup tips, pouring the dice down the chute. A tap works too.
 - The dice slide down the chute, tumble across the felt, and settle. The colours that come up light up on the panels along the back rail.
 - Two of a kind is a **Double**, three is a **Triple**. If the first two dice match, the last one rolls in slow motion with a drumroll.
-- A grey tabby **meme cat** stands on the back rail and does a bouncy side-to-side hop to a little beat while you shake and the dice roll. It crouches and trembles during slow-motion suspense, jumps and meows on a Double, and spins on a Triple.
+- The **meme cat** (a chunky 3D tabby wearing the real face from the meme photo) stands on its own podium at the side of the screen. It spins round and round while the dice roll, trembles during slow-motion suspense, and spins and hops faster on a Double or Triple.
+- **Music:** a mellow lounge loop between rolls and an upbeat dance loop while the cat spins (original tunes, synthesized in the browser). Toggle it with the 🎵 button or `N`.
 - **History** keeps the last 100 rolls: each roll's colours, how often each colour has come up, how many rolls since each was last seen (❄ marks a colour missing for 8 or more), and a filter by colour.
 
 ## Under the hood
@@ -18,4 +19,4 @@ An immersive 3D version of the Filipino *perya* **Color Game**. Shake the dice c
 - All sound is synthesized with Web Audio: crowd ambience, cup rattle, dice clacks and thuds, drumroll, cheers.
 - History and sound settings are saved in the browser.
 
-Keyboard: `Space` hold to shake · `Enter` quick roll · `L` history · `M` sound · `H` help
+Keyboard: `Space` hold to shake · `Enter` quick roll · `L` history · `M` sound · `N` music · `H` help
