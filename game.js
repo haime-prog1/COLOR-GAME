@@ -281,13 +281,6 @@
     const r = g.createRadialGradient(w * 0.35, w * 0.3, 10, w / 2, w / 2, w * 0.75);
     r.addColorStop(0, "rgba(255,255,255,.12)"); r.addColorStop(1, "rgba(0,0,0,.18)");
     g.fillStyle = r; g.fillRect(0, 0, w, w);
-    g.strokeStyle = c.id === "white" ? "rgba(0,0,0,.18)" : "rgba(255,255,255,.28)"; g.lineWidth = 6; g.strokeRect(22, 22, w - 44, w - 44);
-    g.font = `bold ${w * 0.52}px "Segoe UI Symbol", "Apple Symbols", "Noto Sans Symbols 2", sans-serif`;
-    g.textAlign = "center"; g.textBaseline = "middle";
-    // Light symbol on dark faces, dark symbol on yellow and white.
-    const light = c.id !== "yellow" && c.id !== "white";
-    g.fillStyle = light ? "rgba(255,255,255,.85)" : "rgba(0,0,0,.55)";
-    g.fillText(c.sym, w / 2, w / 2 + 8);
   }));
   // No tone mapping on the dice, so the filmic curve doesn't fade their colours.
   const faceMats = faceTex.map(t => new THREE.MeshStandardMaterial({ map: t, roughness: 0.5, metalness: 0, toneMapped: false }));
@@ -544,18 +537,16 @@
   });
 
   // ---------- The meme cat: a chunky tabby with the real face, that spins ----------
-  // It has its own small scene and camera, drawn at the side of the screen over the table view,
-  // so it stays big and in frame wherever the main camera goes.
-  const catScene = new THREE.Scene();
-  const catCam = new THREE.PerspectiveCamera(30, 0.82, 0.1, 50);
-  catCam.position.set(0, 1.15, 4.3); catCam.lookAt(0, 0.6, 0);
+  // It stands on a small striped podium raised on a pole, behind the back rail to the right of the chute.
+  const catScene = new THREE.Group();
+  const CAT_SPOT = { x: 4.0, y: 2.15, z: -7.4, scale: 1.45 };
+  catScene.position.set(CAT_SPOT.x, CAT_SPOT.y, CAT_SPOT.z); catScene.scale.setScalar(CAT_SPOT.scale); catScene.rotation.y = -0.25;
+  scene.add(catScene);
   {
-    catScene.add(new THREE.HemisphereLight(0xfff0e0, 0x302030, 0.75));
-    const k = new THREE.DirectionalLight(0xfff1d6, 1.3); k.position.set(2, 4, 3); k.castShadow = true;
-    k.shadow.mapSize.set(1024, 1024); Object.assign(k.shadow.camera, { left: -1.5, right: 1.5, top: 1.5, bottom: -1.5, near: 1, far: 12 }); k.shadow.bias = -0.001;
-    catScene.add(k);
-    const rim = new THREE.DirectionalLight(0xff6ad5, 0.9); rim.position.set(-3, 2, -3); catScene.add(rim);
-    const glow = glowSprite(new THREE.Color("#ff6ad5"), 1.9, 0.3); glow.position.set(0, 0.85, -1.2); catScene.add(glow);
+    const poleH = CAT_SPOT.y + 2.85 - 0.3 * CAT_SPOT.scale;
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.14, poleH, 12), postMat);
+    pole.position.set(CAT_SPOT.x, -2.85 + poleH / 2, CAT_SPOT.z); pole.castShadow = true; scene.add(pole);
+    const spot = new THREE.PointLight(0xffd9a0, 0.9, 5); spot.position.set(CAT_SPOT.x + 0.6, CAT_SPOT.y + 2.2, CAT_SPOT.z + 1.4); scene.add(spot);
     // A little round stage for the cat to spin on.
     const podTex = stripeTex.clone(); podTex.repeat.set(6, 1); podTex.needsUpdate = true;
     const pod = new THREE.Mesh(new THREE.CylinderGeometry(0.66, 0.7, 0.3, 48), std({ map: podTex, roughness: 0.7 }));
@@ -590,20 +581,20 @@
 
     const root = new THREE.Group(); root.position.copy(BASE); root.scale.setScalar(S); catScene.add(root);
     const spinner = new THREE.Group(); root.add(spinner);
-    const rig = new THREE.Group(); rig.position.y = 0.36; spinner.add(rig);
+    const rig = new THREE.Group(); rig.position.y = 0.27; spinner.add(rig);
 
     // Barrel body, light chest, four short legs with white toes.
-    const body = sph(0.42, fur, 0.98, 0.9, 1.25); body.position.set(0, 0.16, -0.12); rig.add(body);
+    const body = sph(0.38, fur, 1, 0.92, 1.12); body.position.set(0, 0.16, -0.08); rig.add(body);
     const bib = sph(0.24, bibMat, 1, 1.0, 0.5); bib.position.set(0, 0.06, 0.31); rig.add(bib);
     const legs = [[-0.22, 0.26], [0.22, 0.26], [-0.22, -0.42], [0.22, -0.42]].map(([x, z]) => {
-      const g = new THREE.Group(); g.position.set(x, 0, z); rig.add(g);
-      const leg = mesh(new THREE.CylinderGeometry(0.1, 0.105, 0.36, 14), fur); leg.position.y = -0.17; g.add(leg);
-      const toe = sph(0.1, toeMat, 1, 0.55, 1.15); toe.position.set(0, -0.35, 0.03); g.add(toe);
+      const g = new THREE.Group(); g.position.set(x * 0.9, 0, z * 0.8); rig.add(g);
+      const leg = mesh(new THREE.CylinderGeometry(0.1, 0.11, 0.26, 14), fur); leg.position.y = -0.12; g.add(leg);
+      const toe = sph(0.11, toeMat, 1, 0.6, 1.15); toe.position.set(0, -0.25, 0.03); g.add(toe);
       return g;
     });
 
     // Head: fur sphere with the photo face wrapped onto the front.
-    const head = new THREE.Group(); head.position.set(0, 0.44, 0.34); rig.add(head);
+    const head = new THREE.Group(); head.position.set(0, 0.5, 0.3); head.scale.setScalar(1.3); rig.add(head);
     const HR = 0.37, HS = [1.1, 1.0, 0.95];
     const skull = sph(HR, fur, ...HS); head.add(skull);
     const faceTex = new THREE.Texture(); faceTex.encoding = THREE.sRGBEncoding;
@@ -684,7 +675,6 @@
     return { update, root };
   })();
   let catMode = "idle", catUntil = 0;
-  const catStage = $("#catStage");
 
   // ---------- Physics ----------
   const world = new CANNON.World();
@@ -1217,16 +1207,6 @@
       b.glow.material.opacity *= near; b.core.visible = near > 0.05;
     });
     renderer.render(scene, camera);
-    // Cat at the side: its own viewport, drawn over the table.
-    const cr = catStage.getBoundingClientRect();
-    if (cr.width > 0 && !els.drawer.classList.contains("open")) {
-      catCam.aspect = cr.width / cr.height; catCam.updateProjectionMatrix();
-      const y = innerHeight - cr.bottom;
-      renderer.autoClear = false; renderer.clearDepth();
-      renderer.setScissorTest(true); renderer.setScissor(cr.left, y, cr.width, cr.height); renderer.setViewport(cr.left, y, cr.width, cr.height);
-      renderer.render(catScene, catCam);
-      renderer.setScissorTest(false); renderer.setViewport(0, 0, innerWidth, innerHeight); renderer.autoClear = true;
-    }
     requestAnimationFrame(tick);
   }
 

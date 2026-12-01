@@ -1,6 +1,6 @@
 # COLOR-GAME
 
-An immersive 3D version of the Filipino *perya* **Color Game**. Shake the dice cup, throw three colour dice down the wooden chute, and watch where they land. There's no betting: it's just the game.
+An immersive 3D version of the Filipino *perya* **Color Game**. Shake the dice cup, throw three plain colour dice down the wooden chute, and watch where they land. There's no betting: it's just the game.
 
 **Play:** open `index.html` in a modern browser (it loads three.js and cannon.js from cdnjs, so it needs an internet connection).
 
@@ -8,7 +8,7 @@ An immersive 3D version of the Filipino *perya* **Color Game**. Shake the dice c
 - Hold **ROLL** (or hold Space): the dice are scooped into the cup and rattle inside while you shake. Let go and the cup tips, pouring the dice down the chute. A tap works too.
 - The dice slide down the chute, tumble across the felt, and settle. The colours that come up light up on the panels along the back rail.
 - Two of a kind is a **Double**, three is a **Triple**. If the first two dice match, the last one rolls in slow motion with a drumroll.
-- The **meme cat** (a chunky 3D tabby wearing the real face from the meme photo) stands on its own podium at the side of the screen. It spins round and round while the dice roll, trembles during slow-motion suspense, and spins and hops faster on a Double or Triple.
+- The **meme cat** (a small, cute 3D tabby wearing the real face from the meme photo) sits on a striped podium behind the back rail, right of the chute. It spins round and round while the dice roll, trembles during slow-motion suspense, and spins and hops faster on a Double or Triple.
 - **Music:** a mellow lounge loop between rolls and an upbeat dance loop while the cat spins (original tunes, synthesized in the browser). Toggle it with the 🎵 button or `N`.
 - **History** keeps the last 100 rolls: each roll's colours, how often each colour has come up, how many rolls since each was last seen (❄ marks a colour missing for 8 or more), and a filter by colour.
 
