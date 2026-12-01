@@ -4,6 +4,12 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="theme-color" content="#0b0516" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Color Game" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="assets/icon-180.png" />
   <meta name="description" content="Color Game in 3D: shake the cup, throw three colour dice down the chute and watch where they land." />
   <title>Color Game</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='4' y='4' width='26' height='26' rx='6' fill='%23ff3b5c'/%3E%3Crect x='34' y='4' width='26' height='26' rx='6' fill='%23ffd23f'/%3E%3Crect x='4' y='34' width='26' height='26' rx='6' fill='%232f7bff'/%3E%3Crect x='34' y='34' width='26' height='26' rx='6' fill='%2322c55e'/%3E%3C/svg%3E" />
@@ -14,6 +20,7 @@
 </head>
 <body>
   <canvas id="scene" aria-label="3D colour game table"></canvas>
+  <div class="loading" id="loading" role="status"><div class="loading-dice"><i></i><i></i><i></i></div><p>Setting up the stall…</p></div>
   <div class="vignette" aria-hidden="true"></div>
 
   <header class="hud-top">
@@ -24,6 +31,9 @@
     <div class="top-actions">
       <button id="btnHistory" class="icon-btn wide" aria-label="Winning colours history" title="History (L)" aria-expanded="false" aria-controls="drawer">
         <span class="hist-ico" aria-hidden="true"><i></i><i></i><i></i></span><span class="lbl">History</span>
+      </button>
+      <button id="btnCloset" class="icon-btn wide" aria-label="Dress up the cat" title="Dress up the cat (C)" aria-expanded="false" aria-controls="closet">
+        <span aria-hidden="true">🐱</span><span class="lbl">Cat</span>
       </button>
       <button id="btnMusic" class="icon-btn" aria-label="Toggle music" aria-pressed="true" title="Music (N)">🎵</button>
       <button id="btnSound" class="icon-btn" aria-label="Toggle sound" title="Sound (M)">🔊</button>
@@ -57,15 +67,30 @@
     <button class="pill" id="btnClearHist">Clear history</button>
   </aside>
 
+  <!-- Cat dressing room -->
+  <aside class="drawer closet" id="closet" aria-labelledby="closetTitle" aria-hidden="true">
+    <div class="drawer-head">
+      <h2 id="closetTitle">Dress up the cat</h2>
+      <button class="icon-btn" id="btnCloseCloset" aria-label="Close dressing room">✕</button>
+    </div>
+    <p class="drawer-meta">Pick an outfit. Drag to look around the cat. It's saved for next time.</p>
+    <section class="closet-group"><h3>Hat</h3><div class="opts" id="optHat" role="radiogroup" aria-label="Hat"></div></section>
+    <section class="closet-group"><h3>Glasses</h3><div class="opts" id="optGlasses" role="radiogroup" aria-label="Glasses"></div></section>
+    <section class="closet-group"><h3>Neck</h3><div class="opts" id="optNeck" role="radiogroup" aria-label="Neckwear"></div></section>
+    <section class="closet-group"><h3>Colour</h3><div class="swatches" id="optColor" role="radiogroup" aria-label="Accessory colour"></div></section>
+    <button class="pill" id="btnSurprise">🎲 Surprise me</button>
+  </aside>
+
   <dialog id="help" class="modal">
     <h2>How to play</h2>
     <ol>
       <li><b>Hold ROLL</b> (or hold <kbd>Space</kbd>) to shake the dice cup at the top of the chute. Let go to throw.</li>
       <li>The three dice slide down the chute and tumble across the table. Each lands on one of six colours.</li>
       <li>The colours that come up light up on the board behind the table. Two of a kind is a <b>Double</b>, three is a <b>Triple</b>.</li>
+      <li>Tap <b>🐱 Cat</b> to dress up the cat with hats, glasses and more.</li>
       <li>Open <b>History</b> to see every roll, how often each colour has won and which colours have gone cold.</li>
     </ol>
-    <p class="keys"><kbd>Space</kbd> hold to shake · <kbd>Enter</kbd> quick roll · <kbd>L</kbd> history · <kbd>M</kbd> sound · <kbd>N</kbd> music · drag to look around</p>
+    <p class="keys"><kbd>Space</kbd> hold to shake · <kbd>Enter</kbd> quick roll · <kbd>L</kbd> history · <kbd>C</kbd> dress up the cat · <kbd>M</kbd> sound · <kbd>N</kbd> music · drag to look around</p>
     <p class="fine">Every colour has an equal 1 in 6 chance on each die. How long you shake changes how hard the dice fly, never the result.</p>
     <form method="dialog"><button class="roll-btn small"><span><em>Let's roll</em></span></button></form>
   </dialog>

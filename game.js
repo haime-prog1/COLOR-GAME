@@ -27,7 +27,8 @@
   const CHUTE_TOP = { y: 5.2, z: -10 }, CHUTE_END = { y: 1.95, z: -4.55 }, CHUTE_HW = 1.75;
 
   // ---------- State ----------
-  const state = { muted: false, music: true, rounds: 0, history: [], filter: null, rolling: false };
+  const OUTFIT_DEFAULT = { hat: "party", glasses: "none", neck: "bowtie", color: "#e11d48" };
+  const state = { outfit: { ...OUTFIT_DEFAULT }, muted: false, music: true, rounds: 0, history: [], filter: null, rolling: false };
 
   const $ = s => document.querySelector(s);
   const rand = n => {
@@ -40,7 +41,7 @@
   const lerp = (a, b, k) => a + (b - a) * k;
 
   function save() {
-    try { localStorage.setItem(STORE_KEY, JSON.stringify({ muted: state.muted, music: state.music, rounds: state.rounds, history: state.history })); } catch (_) {}
+    try { localStorage.setItem(STORE_KEY, JSON.stringify({ outfit: state.outfit, muted: state.muted, music: state.music, rounds: state.rounds, history: state.history })); } catch (_) {}
   }
   function load() {
     try {
@@ -48,6 +49,7 @@
       if (!d) return false;
       state.muted = !!d.muted;
       if (typeof d.music === "boolean") state.music = d.music;
+      if (d.outfit && typeof d.outfit === "object") state.outfit = { ...OUTFIT_DEFAULT, ...d.outfit };
       if (Number.isFinite(d.rounds)) state.rounds = d.rounds;
       if (Array.isArray(d.history)) state.history = d.history.filter(r => Array.isArray(r.d) && r.d.length === 3).slice(0, HISTORY_MAX);
       return true;
@@ -239,11 +241,12 @@
     if (!window.THREE || !window.CANNON) throw new Error("3D libraries did not load");
     renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
   } catch (err) {
-    $("#fallback").hidden = false;
+    $("#fallback").hidden = false; $("#loading").classList.add("done");
     console.error(err);
     return;
   }
-  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+  const PHONE = matchMedia("(pointer: coarse)").matches && Math.min(screen.width, screen.height) < 820;
+  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, PHONE ? 1.6 : 2));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.outputEncoding = THREE.sRGBEncoding;
@@ -528,7 +531,7 @@
   scene.add(new THREE.HemisphereLight(0x9a86ff, 0x2a1208, 0.45));
   const key = new THREE.SpotLight(0xfff1d6, 2.3, 45, 0.62, 0.5, 1);
   key.position.set(2.5, 14, 6); key.target.position.set(0, 0, -0.8);
-  key.castShadow = true; key.shadow.mapSize.set(2048, 2048); key.shadow.bias = -0.0004; key.shadow.camera.near = 6; key.shadow.camera.far = 30;
+  key.castShadow = true; key.shadow.mapSize.set(PHONE ? 1024 : 2048, PHONE ? 1024 : 2048); key.shadow.bias = -0.0004; key.shadow.camera.near = 6; key.shadow.camera.far = 30;
   scene.add(key, key.target);
   const warmL = new THREE.PointLight(0xffa860, 0.9, 22); warmL.position.set(-7, 6.4, 3); scene.add(warmL);
   const warmR = new THREE.PointLight(0xff7ac8, 0.7, 22); warmR.position.set(7, 6.4, 3); scene.add(warmR);
@@ -571,7 +574,7 @@
     const poleH = CAT_SPOT.y + 2.85 - 0.3 * CAT_SPOT.scale;
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.14, poleH, 12), postMat);
     pole.position.set(CAT_SPOT.x, -2.85 + poleH / 2, CAT_SPOT.z); pole.castShadow = true; scene.add(pole);
-    const spot = new THREE.PointLight(0xffd9a0, 0.9, 5); spot.position.set(CAT_SPOT.x + 0.6, CAT_SPOT.y + 2.2, CAT_SPOT.z + 1.4); scene.add(spot);
+    const spot = new THREE.PointLight(0xffd9a0, 0.5, 5); spot.position.set(CAT_SPOT.x + 0.6, CAT_SPOT.y + 2.2, CAT_SPOT.z + 1.4); scene.add(spot);
     // A little round stage for the cat to spin on.
     const podTex = stripeTex.clone(); podTex.repeat.set(6, 1); podTex.needsUpdate = true;
     const pod = new THREE.Mesh(new THREE.CylinderGeometry(0.66, 0.7, 0.3, 48), std({ map: podTex, roughness: 0.7 }));
@@ -664,10 +667,11 @@
 
     let angle = 0, vel = 0, hop = 0;
     const look = new THREE.Vector3();
-    function update(dt, now, mode) {
+    let wiggleUntil = 0;
+    function update(dt, now, mode, faceYaw = 0) {
       const t = now / 1000;
       // Face the viewer; while idle, glance around now and then.
-      const yawTo = mode === "idle" ? Math.sin(t * 0.4) * 0.45 : 0;
+      const yawTo = mode === "idle" ? faceYaw * 0.6 + Math.sin(t * 0.4) * 0.35 : mode === "closet" ? faceYaw + Math.sin(t * 0.8) * 0.12 : faceYaw;
       const want = { spin: 16, triple: 26, double: 20, wave: 7 }[mode] || 0;
       if (want) {
         vel = lerp(vel, want, 1 - Math.exp(-dt * 3));
@@ -683,7 +687,8 @@
       spinner.rotation.y = angle;
       // Spinning wobble and bob; trembles in suspense; hops when celebrating.
       const spinning = clamp(vel / 16, 0, 1);
-      const jump = mode === "triple" || mode === "double" ? Math.abs(Math.sin(t * 7)) * (mode === "triple" ? 0.45 : 0.3) : 0;
+      const jump = mode === "triple" || mode === "double" ? Math.abs(Math.sin(t * 7)) * (mode === "triple" ? 0.45 : 0.3)
+        : now < wiggleUntil ? Math.abs(Math.sin((wiggleUntil - now) / 1000 * 9)) * 0.18 : 0;
       hop = lerp(hop, jump, 1 - Math.exp(-dt * 12));
       root.position.set(
         BASE.x + (mode === "suspense" ? randf(-0.01, 0.01) : 0),
@@ -693,13 +698,117 @@
       const crouch = mode === "suspense" ? 0.86 : 1;
       rig.scale.y = lerp(rig.scale.y, crouch * (1 + Math.sin(t * 2.2) * 0.015), 1 - Math.exp(-dt * 10));
       head.rotation.x = mode === "suspense" ? 0.12 : 0;
+      head.rotation.z = mode === "closet" ? Math.sin(t * 1.6) * 0.08 : 0;
       legs.forEach(l => (l.rotation.x = 0));
       const tailAmp = mode === "suspense" ? 0.05 : 0.25 + spinning * 0.5, tailSpd = mode === "suspense" ? 30 : 2 + spinning * 8;
       tail.forEach((seg, i) => { seg.rotation.z = Math.sin(t * tailSpd - i * 0.6) * tailAmp; seg.rotation.x = i ? -0.1 - spinning * 0.05 : 0; });
     }
-    return { update, root };
+    // ---- Wardrobe: hats, glasses and neckwear, all built from simple shapes ----
+    const wear = { hat: {}, glasses: {}, neck: {} };
+    const tinted = []; // materials that take the chosen accessory colour
+    // toneMapped off so accessory colours stay as rich as the swatches.
+    const tint = (o, glow = false) => { const m = std(Object.assign({ roughness: 0.55, toneMapped: false }, o)); m.userData.glow = glow; tinted.push(m); return m; };
+    const gold = std({ color: 0xffc83d, metalness: 0.85, roughness: 0.25 });
+    const blackGloss = std({ color: 0x0c0c10, roughness: 0.15, metalness: 0.3 });
+    const whiteM = std({ color: 0xffffff, roughness: 0.6 });
+    const add = (slot, id, build) => { const g = new THREE.Group(); build(g); g.visible = false; head.add(g); wear[slot][id] = g; };
+    const m = (geo, mat, x = 0, y = 0, z = 0) => { const o = mesh(geo, mat); o.position.set(x, y, z); return o; };
+    let partyTex = null;
+    const partyMat = std({ roughness: 0.6, toneMapped: false });
+    add("hat", "party", g => {
+      g.position.set(0.07, 0.4, 0.0); g.rotation.z = -0.28;
+      g.add(m(new THREE.ConeGeometry(0.15, 0.38, 28), partyMat, 0, 0.17, 0));
+      g.add(m(new THREE.SphereGeometry(0.055, 14, 10), whiteM, 0, 0.37, 0));
+    });
+    add("hat", "crown", g => {
+      g.position.set(0, 0.36, 0.02);
+      g.add(m(new THREE.CylinderGeometry(0.18, 0.17, 0.09, 28, 1, true), Object.assign(gold.clone(), { side: THREE.DoubleSide })));
+      for (let i = 0; i < 6; i++) {
+        const a = i / 6 * Math.PI * 2;
+        g.add(m(new THREE.ConeGeometry(0.035, 0.1, 8), gold, Math.sin(a) * 0.17, 0.09, Math.cos(a) * 0.17));
+        g.add(m(new THREE.SphereGeometry(0.022, 10, 8), tint({ metalness: 0.3, roughness: 0.2 }), Math.sin(a) * 0.182, 0.0, Math.cos(a) * 0.182));
+      }
+    });
+    add("hat", "tophat", g => {
+      g.position.set(0.02, 0.35, 0); g.rotation.z = -0.12;
+      g.add(m(new THREE.CylinderGeometry(0.27, 0.27, 0.025, 32), blackGloss));
+      g.add(m(new THREE.CylinderGeometry(0.15, 0.155, 0.28, 32), blackGloss, 0, 0.15, 0));
+      g.add(m(new THREE.CylinderGeometry(0.158, 0.158, 0.055, 32), tint({}), 0, 0.04, 0));
+    });
+    add("hat", "cowboy", g => {
+      g.position.set(0, 0.34, 0); g.rotation.x = -0.12;
+      const brown = std({ color: 0x5e3a1a, roughness: 0.85 });
+      const brim = m(new THREE.CylinderGeometry(0.36, 0.36, 0.02, 36), brown); brim.scale.z = 0.85; g.add(brim);
+      g.add(m(new THREE.CylinderGeometry(0.15, 0.18, 0.18, 32), brown, 0, 0.09, 0));
+      g.add(m(new THREE.SphereGeometry(0.15, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), brown, 0, 0.17, 0));
+      g.add(m(new THREE.CylinderGeometry(0.182, 0.182, 0.04, 32), tint({}), 0, 0.03, 0));
+    });
+    add("hat", "beanie", g => {
+      g.position.set(0, 0.17, -0.02);
+      const ribTex = canvasTex(64, 64, (c, w, h) => { c.fillStyle = "#fff"; c.fillRect(0, 0, w, h); c.fillStyle = "rgba(0,0,0,.18)"; for (let x = 0; x < w; x += 8) c.fillRect(x, 0, 3, h); }, { repeat: [6, 1] });
+      const dome = m(new THREE.SphereGeometry(0.34, 32, 16, 0, Math.PI * 2, 0, Math.PI / 2), tint({ map: ribTex, roughness: 0.95 }));
+      dome.scale.set(1.12, 0.82, 1.02); g.add(dome);
+      const cuff = m(new THREE.TorusGeometry(0.36, 0.04, 10, 40), tint({ roughness: 0.95 }), 0, 0.02, 0); cuff.rotation.x = Math.PI / 2; cuff.scale.set(1.1, 1, 1); g.add(cuff);
+      g.add(m(new THREE.SphereGeometry(0.075, 14, 10), whiteM, 0, 0.3, 0));
+    });
+    add("glasses", "shades", g => {
+      g.position.set(0, 0.05, 0.37);
+      [-1, 1].forEach(s => {
+        const lens = m(new THREE.CylinderGeometry(0.1, 0.1, 0.02, 28), blackGloss, s * 0.16, 0, 0); lens.rotation.x = Math.PI / 2; lens.scale.set(1.15, 1, 0.85); g.add(lens);
+        const rim = m(new THREE.TorusGeometry(0.105, 0.012, 8, 28), tint({ metalness: 0.4, roughness: 0.3 }), s * 0.16, 0, 0.005); rim.scale.set(1.15, 0.85, 1); g.add(rim);
+        const arm = m(new THREE.BoxGeometry(0.015, 0.015, 0.3), blackGloss, s * 0.29, 0.02, -0.15); g.add(arm);
+      });
+      g.add(m(new THREE.BoxGeometry(0.08, 0.015, 0.015), blackGloss, 0, 0.02, 0));
+    });
+    add("glasses", "hearts", g => {
+      g.position.set(0, 0.06, 0.37);
+      const sh = new THREE.Shape();
+      sh.moveTo(0, -0.09); sh.bezierCurveTo(-0.02, -0.06, -0.12, -0.02, -0.11, 0.04); sh.bezierCurveTo(-0.1, 0.1, -0.03, 0.1, 0, 0.05);
+      sh.bezierCurveTo(0.03, 0.1, 0.1, 0.1, 0.11, 0.04); sh.bezierCurveTo(0.12, -0.02, 0.02, -0.06, 0, -0.09);
+      const geo = new THREE.ExtrudeGeometry(sh, { depth: 0.02, bevelEnabled: false });
+      [-1, 1].forEach(s => { g.add(m(geo, tint({ roughness: 0.2, metalness: 0.1, emissiveIntensity: 0.25 }, true), s * 0.16, 0, 0)); g.add(m(new THREE.BoxGeometry(0.015, 0.015, 0.3), blackGloss, s * 0.28, 0.02, -0.15)); });
+      g.add(m(new THREE.BoxGeometry(0.08, 0.015, 0.015), blackGloss, 0, 0.03, 0.01));
+    });
+    add("neck", "bowtie", g => {
+      g.position.set(0, -0.35, 0.21); g.rotation.x = -0.35;
+      const mat = tint({ roughness: 0.5 });
+      [-1, 1].forEach(s => { const c = m(new THREE.ConeGeometry(0.075, 0.15, 4), mat, s * 0.075, 0, 0); c.rotation.z = s * Math.PI / 2; c.scale.z = 0.5; g.add(c); });
+      g.add(m(new THREE.SphereGeometry(0.035, 12, 10), mat));
+    });
+    add("neck", "bandana", g => {
+      g.position.set(0, -0.3, 0.24); g.rotation.x = -0.5;
+      const tri = new THREE.Shape(); tri.moveTo(-0.24, 0.05); tri.lineTo(0.24, 0.05); tri.lineTo(0, -0.2); tri.lineTo(-0.24, 0.05);
+      const dotTex = canvasTex(128, 128, (c, w) => { c.fillStyle = "#fff"; c.fillRect(0, 0, w, w); c.fillStyle = "rgba(0,0,0,.25)"; for (let y = 8; y < w; y += 22) for (let x = (y / 22 % 2) * 11 + 6; x < w; x += 22) { c.beginPath(); c.arc(x, y, 4, 0, 7); c.fill(); } });
+      const tm = tint({ map: dotTex, roughness: 0.9, side: THREE.DoubleSide });
+      const cloth = m(new THREE.ShapeGeometry(tri), tm); g.add(cloth);
+      const knotL = m(new THREE.SphereGeometry(0.045, 10, 8), tm, -0.22, 0.05, -0.08); g.add(knotL);
+    });
+    add("neck", "chain", g => {
+      g.position.set(0, -0.31, 0.04);
+      const ring = m(new THREE.TorusGeometry(0.26, 0.016, 8, 48), gold); ring.rotation.x = Math.PI / 2 - 0.35; ring.scale.set(1.05, 1, 1); g.add(ring);
+      const medal = m(new THREE.CylinderGeometry(0.06, 0.06, 0.015, 24), gold, 0, -0.08, 0.25); medal.rotation.x = Math.PI / 2 - 0.3; g.add(medal);
+      g.add(m(new THREE.SphereGeometry(0.025, 10, 8), tint({ metalness: 0.3, roughness: 0.2 }), 0, -0.08, 0.262));
+    });
+
+    function setOutfit(o) {
+      for (const slot of ["hat", "glasses", "neck"]) for (const id in wear[slot]) wear[slot][id].visible = id === o[slot];
+      const col = new THREE.Color(o.color).multiplyScalar(0.78); // a touch deeper under the stall lights
+      tinted.forEach(mt => { mt.color.copy(col); if (mt.userData.glow) mt.emissive.copy(col); });
+      // Party hat: chosen colour with white swirls.
+      if (partyTex) partyTex.dispose();
+      partyTex = canvasTex(128, 128, (c, w) => {
+        c.fillStyle = o.color; c.fillRect(0, 0, w, w);
+        c.strokeStyle = "rgba(255,255,255,.85)"; c.lineWidth = 10;
+        for (let i = -w; i < w * 2; i += 34) { c.beginPath(); c.moveTo(i, 0); c.lineTo(i + w, w); c.stroke(); }
+        c.fillStyle = "rgba(255,230,120,.9)"; for (let i = 0; i < 14; i++) c.fillRect(randf(0, w), randf(0, w), 5, 5);
+      });
+      partyMat.map = partyTex; partyMat.needsUpdate = true;
+    }
+    function wiggle() { wiggleUntil = performance.now() + 700; }
+    return { update, root, setOutfit, wiggle };
   })();
-  let catMode = "idle", catUntil = 0;
+  let catMode = "idle", catUntil = 0, closetOpen = false;
+  const camLocal = new THREE.Vector3();
 
   // ---------- Physics ----------
   const world = new CANNON.World();
@@ -882,10 +991,13 @@
     canvas.addEventListener("wheel", e => { e.preventDefault(); user.zoom = clamp(user.zoom * (1 + e.deltaY * 0.001), 0.55, 1.4); }, { passive: false });
   }
 
+  const tmpCat = new THREE.Vector3(), tmpRight = new THREE.Vector3();
   function updateCamera(dt, now) {
     const dicePos = dice.map(d => d.mesh.position);
     const centroid = new THREE.Vector3(); dicePos.forEach(p => centroid.add(p)); centroid.multiplyScalar(1 / 3);
     if (camMode === "result" && now > resultUntil) camMode = "idle";
+    if (closetOpen && !state.rolling) camMode = "closet";
+    else if (camMode === "closet") camMode = "idle";
     switch (camMode) {
       case "shake":
         // Look down into the cup so the rattling dice are visible.
@@ -896,12 +1008,21 @@
         const p = dice[play?.suspenseDie ?? 0].mesh.position;
         want.target.set(p.x, 0.6, p.z); want.radius = Math.max(6.5, baseRadius * 0.42); want.phi = 0.92; want.theta += dt * 0.25; break;
       }
+      case "closet": {
+        // Close-up on the cat, shifted so the dressing-room panel doesn't cover it.
+        const c = catScene.localToWorld(tmpCat.set(0, 0.85, 0));
+        want.theta = catScene.rotation.y; want.phi = 1.2; want.radius = portrait ? 9 : 6.2;
+        want.target.copy(c);
+        if (portrait) want.target.y -= 2.3;
+        else { want.target.addScaledVector(tmpRight.set(Math.cos(want.theta), 0, -Math.sin(want.theta)), -1.25); want.target.y -= 0.45; }
+        break;
+      }
       case "result":
         want.target.set(centroid.x, 0.4, centroid.z); want.radius = Math.max(8, baseRadius * (portrait ? 0.62 : 0.52)); want.phi = portrait ? 0.5 : 0.62; want.theta = 0; break;
       default:
         want.target.set(0, portrait ? 0.4 : 1, portrait ? -0.2 : -0.6); want.radius = baseRadius; want.phi = portrait ? 0.82 : 1.08; want.theta = Math.sin(now / 9000) * 0.12;
     }
-    const free = camMode === "idle" || camMode === "result";
+    const free = camMode === "idle" || camMode === "result" || camMode === "closet";
     const k = 1 - Math.exp(-dt * (camMode === "suspense" ? 2 : camMode === "shake" ? 4 : 2.6));
     cam.theta = lerp(cam.theta, want.theta + (free ? user.theta : 0), k);
     cam.phi = lerp(cam.phi, clamp(want.phi + (free ? user.phi : 0), 0.35, 1.42), k);
@@ -971,11 +1092,66 @@
     }).join("");
   }
   function setDrawer(open) {
+    if (open) setCloset(false);
     els.drawer.classList.toggle("open", open);
     els.drawer.setAttribute("aria-hidden", String(!open));
     els.btnHistory.setAttribute("aria-expanded", String(open));
     if (open) renderLog();
   }
+
+  // Glowing ring under each die after it lands, in the colour it shows.
+  const rings = [0, 1, 2].map(() => {
+    const r = new THREE.Mesh(new THREE.RingGeometry(0.66, 0.86, 48), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.85, depthWrite: false, toneMapped: false, side: THREE.DoubleSide }));
+    r.rotation.x = -Math.PI / 2; r.visible = false; scene.add(r); return r;
+  });
+
+  // ---------- Cat dressing room ----------
+  const CLOSET = {
+    hat: [["none", "🚫", "None"], ["party", "🎉", "Party"], ["crown", "👑", "Crown"], ["tophat", "🎩", "Top hat"], ["cowboy", "🤠", "Cowboy"], ["beanie", "🧶", "Beanie"]],
+    glasses: [["none", "🚫", "None"], ["shades", "🕶️", "Shades"], ["hearts", "💖", "Hearts"]],
+    neck: [["none", "🚫", "None"], ["bowtie", "🎀", "Bow tie"], ["bandana", "🧣", "Bandana"], ["chain", "⛓️", "Gold chain"]],
+  };
+  const SWATCHES = [["#e11d48", "Red"], ["#f59e0b", "Gold"], ["#16a34a", "Green"], ["#2563eb", "Blue"], ["#db2777", "Pink"], ["#7c3aed", "Purple"], ["#111827", "Black"], ["#f8fafc", "White"]];
+  const closetEl = $("#closet"), btnCloset = $("#btnCloset");
+  function renderCloset() {
+    [["hat", "#optHat"], ["glasses", "#optGlasses"], ["neck", "#optNeck"]].forEach(([slot, sel]) =>
+      $(sel).querySelectorAll(".opt").forEach(b => b.setAttribute("aria-checked", String(b.dataset.id === state.outfit[slot]))));
+    $("#optColor").querySelectorAll(".sw").forEach(b => b.setAttribute("aria-checked", String(b.dataset.c === state.outfit.color)));
+  }
+  function wearOutfit(change) {
+    Object.assign(state.outfit, change);
+    Cat.setOutfit(state.outfit); Cat.wiggle(); renderCloset(); save();
+    Sound.unlock(); Sound.meow(0, randf(1.05, 1.35), 0.3);
+  }
+  [["hat", "#optHat"], ["glasses", "#optGlasses"], ["neck", "#optNeck"]].forEach(([slot, sel]) => {
+    CLOSET[slot].forEach(([id, emoji, label]) => {
+      const b = document.createElement("button");
+      b.className = "opt"; b.dataset.id = id; b.setAttribute("role", "radio");
+      b.innerHTML = `<b aria-hidden="true">${emoji}</b>${label}`;
+      b.addEventListener("click", () => wearOutfit({ [slot]: id }));
+      $(sel).appendChild(b);
+    });
+  });
+  SWATCHES.forEach(([c, name]) => {
+    const b = document.createElement("button");
+    b.className = "sw"; b.dataset.c = c; b.style.setProperty("--c", c); b.setAttribute("role", "radio"); b.setAttribute("aria-label", name); b.title = name;
+    b.addEventListener("click", () => wearOutfit({ color: c }));
+    $("#optColor").appendChild(b);
+  });
+  $("#btnSurprise").addEventListener("click", () => {
+    const pick = a => a[rand(a.length)];
+    wearOutfit({ hat: pick(CLOSET.hat.slice(1))[0], glasses: pick(CLOSET.glasses)[0], neck: pick(CLOSET.neck)[0], color: pick(SWATCHES)[0] });
+  });
+  function setCloset(open) {
+    if (open && state.rolling) return;
+    closetOpen = open;
+    if (open) { els.drawer.classList.remove("open"); els.drawer.setAttribute("aria-hidden", "true"); els.btnHistory.setAttribute("aria-expanded", "false"); user.theta = user.phi = 0; user.zoom = 1; renderCloset(); }
+    closetEl.classList.toggle("open", open);
+    closetEl.setAttribute("aria-hidden", String(!open));
+    btnCloset.setAttribute("aria-expanded", String(open));
+  }
+  btnCloset.addEventListener("click", () => setCloset(!closetOpen));
+  $("#btnCloseCloset").addEventListener("click", () => setCloset(false));
 
   // ---------- Roll flow: shake → throw → playback → result ----------
   let shake = null, pour = null, play = null, cupTip = 0, cupTipWant = 0;
@@ -1000,6 +1176,8 @@
     Sound.unlock();
     state.rolling = true;
     resetPanels();
+    rings.forEach(r => (r.visible = false));
+    if (closetOpen) setCloset(false);
     els.announce.classList.remove("show");
     shake = { t0: performance.now(), power: 0, released: false, last: 0, gather: 0 };
     camMode = "shake"; user.theta = user.phi = 0; user.zoom = 1;
@@ -1138,6 +1316,7 @@
     save();
 
     panels.forEach((p, i) => { p.count = counts[i]; drawPanel(p); });
+    dice.forEach((d, i) => { const r = rings[i]; r.position.set(d.mesh.position.x, 0.02, d.mesh.position.z); r.material.color.set(DIE_HEX[COLORS[results[i]].id]); r.visible = true; });
     const centroid = new THREE.Vector3(); dice.forEach(d => centroid.add(d.mesh.position)); centroid.multiplyScalar(1 / 3);
     winLight.color.set(COLORS[main].hex); winLight.position.set(centroid.x, 2.2, centroid.z); winLight.intensity = top > 1 ? 2.2 : 1.2;
     camMode = "result"; resultUntil = performance.now() + 4200;
@@ -1202,6 +1381,7 @@
       p.glow.material.opacity = p.level * 0.75 * pulse;
     });
     winLight.intensity *= Math.exp(-dt * 0.25);
+    rings.forEach((r, i) => { if (r.visible) { r.material.opacity = 0.55 + 0.35 * Math.sin(now / 220 + i); r.scale.setScalar(1 + 0.04 * Math.sin(now / 220 + i)); } });
 
     dustPool.forEach(d => {
       if (d.life <= 0) return;
@@ -1223,7 +1403,8 @@
     if (anyConf) confetti.instanceMatrix.needsUpdate = true;
 
     const catState = shake || pour || (play && !play.suspense) ? "spin" : play ? "suspense" : now < catUntil ? catMode : "idle";
-    Cat.update(dt, now, catState);
+    camLocal.copy(camera.position); catScene.worldToLocal(camLocal);
+    Cat.update(dt, now, closetOpen && catState === "idle" ? "closet" : catState, Math.atan2(camLocal.x, camLocal.z));
     updateCamera(dt, now);
     const above = camera.position.y - 7.2, roofOp = clamp(1 - above / 1.2, 0.05, 1);
     fadeWhenAbove.forEach(m => { m.opacity = roofOp; m.transparent = true; m.depthWrite = roofOp > 0.95; });
@@ -1261,7 +1442,8 @@
     if (k === " ") { e.preventDefault(); if (!e.repeat) startShake(); }
     else if (k === "enter") { if (e.target.closest?.("button")) return; e.preventDefault(); startShake(); endShake(); }
     else if (k === "l") setDrawer(!els.drawer.classList.contains("open"));
-    else if (k === "escape") setDrawer(false);
+    else if (k === "escape") { setDrawer(false); setCloset(false); }
+    else if (k === "c") btnCloset.click();
     else if (k === "m") els.sound.click();
     else if (k === "n") btnMusic.click();
     else if (k === "h" || k === "?") $("#help").showModal();
@@ -1271,8 +1453,9 @@
   // ---------- Boot ----------
   const returning = load();
   renderLast(); renderLog(); syncMusicBtn();
+  Cat.setOutfit(state.outfit);
   els.roll.classList.add("ready");
-  requestAnimationFrame(t => { last = t; tick(t); });
+  requestAnimationFrame(t => { last = t; tick(t); requestAnimationFrame(() => $("#loading").classList.add("done")); });
   if (!returning) setTimeout(() => $("#help").showModal(), 600);
   setTimeout(() => els.hint.style.opacity = "0", 9000);
 })();
