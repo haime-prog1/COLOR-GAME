@@ -8,6 +8,7 @@ An immersive 3D version of the Filipino *perya* **Color Game**. Shake the dice c
 - Hold **ROLL** (or hold Space): the dice are scooped into the cup and rattle inside while you shake. Let go and the cup tips, pouring the dice down the chute. A tap works too.
 - The dice slide down the chute, tumble across the felt, and settle. The colours that come up light up on the panels along the back rail.
 - Two of a kind is a **Double**, three is a **Triple**. If the first two dice match, the last one rolls in slow motion with a drumroll.
+- A grey tabby **meme cat** stands on the back rail and does a bouncy side-to-side hop to a little beat while you shake and the dice roll. It crouches and trembles during slow-motion suspense, jumps and meows on a Double, and spins on a Triple.
 - **History** keeps the last 100 rolls: each roll's colours, how often each colour has come up, how many rolls since each was last seen (❄ marks a colour missing for 8 or more), and a filter by colour.
 
 ## Under the hood

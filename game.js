@@ -54,7 +54,7 @@
 
   // ---------- Sound (all synthesized) ----------
   const Sound = (() => {
-    let ctx, master;
+    let ctx, master, beatTimer = null;
     const ensure = () => {
       if (state.muted) return null;
       if (!ctx) {
@@ -139,6 +139,32 @@
       claps: () => { for (let i = 0; i < 8; i++) noise(0.03, { at: randf(0.05, 0.9), freq: randf(1200, 2600), q: 1.5, vol: randf(0.1, 0.22) }); },
       chord: () => [523, 659, 784].forEach((f, i) => tone(f, 0.5, { type: "triangle", at: i * 0.06, vol: 0.22 })),
       fanfare: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.24, { type: "triangle", at: i * 0.09, vol: 0.4 })),
+      meow(at = 0, pitch = 1, vol = 0.5) {
+        const c = ensure(); if (!c) return;
+        const t = c.currentTime + at, o = c.createOscillator(), f = c.createBiquadFilter(), g = c.createGain(), lfo = c.createOscillator(), lg = c.createGain();
+        o.type = "sawtooth";
+        o.frequency.setValueAtTime(480 * pitch, t); o.frequency.linearRampToValueAtTime(820 * pitch, t + 0.14); o.frequency.linearRampToValueAtTime(560 * pitch, t + 0.48);
+        lfo.frequency.value = 7; lg.gain.value = 12 * pitch; lfo.connect(lg).connect(o.frequency);
+        f.type = "bandpass"; f.Q.value = 4; f.frequency.setValueAtTime(900, t); f.frequency.linearRampToValueAtTime(1700, t + 0.16); f.frequency.linearRampToValueAtTime(800, t + 0.48);
+        g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.05); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.5);
+        o.connect(f).connect(g).connect(master); o.start(t); o.stop(t + 0.55); lfo.start(t); lfo.stop(t + 0.55);
+      },
+      // A bouncy 120 bpm loop for the cat to hop to: kick, hat, bass.
+      startBeat() {
+        if (beatTimer || !ensure()) return;
+        let step = 0;
+        const BASS = [110, 110, 147, 131, 98, 98, 147, 165];
+        const go = () => {
+          const s = step % 8;
+          if (s % 2 === 0) tone(150, 0.16, { slide: -105, vol: 0.55 });
+          else noise(0.04, { freq: 9000, type: "highpass", q: 0.5, vol: 0.12 });
+          if (s === 0 || s === 3 || s === 6) tone(BASS[(step >> 3) % 8], 0.2, { type: "triangle", vol: 0.22 });
+          if (s === 4) noise(0.08, { freq: 1800, q: 0.9, vol: 0.18 });
+          step++;
+        };
+        go(); beatTimer = setInterval(go, 250);
+      },
+      stopBeat() { clearInterval(beatTimer); beatTimer = null; },
       jackpot() {
         [523, 659, 784, 1047, 784, 1047, 1319, 1568].forEach((f, i) => tone(f, 0.25, { type: "square", at: i * 0.1, vol: 0.18 }));
         for (let i = 0; i < 10; i++) tone(randf(2000, 4000), 0.08, { at: 0.8 + i * 0.06, vol: 0.12 });
@@ -475,6 +501,145 @@
     return { mesh, map };
   });
 
+  // ---------- Meme cat: a grey tabby that hops side to side to the beat ----------
+  const Cat = (() => {
+    const tabby = (base, stripe, rows) => canvasTex(256, 256, (g, w, h) => {
+      g.fillStyle = base; g.fillRect(0, 0, w, h);
+      const img = g.getImageData(0, 0, w, h);
+      for (let i = 0; i < img.data.length; i += 4) { const n = randf(-16, 16); img.data[i] += n; img.data[i + 1] += n; img.data[i + 2] += n; }
+      g.putImageData(img, 0, 0);
+      g.strokeStyle = stripe; g.lineCap = "round";
+      for (let r = 0; r < rows; r++) {
+        const y = (r + 0.5) * h / rows; g.lineWidth = randf(5, 10);
+        g.beginPath(); g.moveTo(0, y);
+        for (let x = 0; x <= w; x += 16) g.lineTo(x, y + Math.sin(x / 22 + r) * 5);
+        g.stroke();
+      }
+    });
+    const furTex = tabby("#8d8984", "rgba(60,55,52,.75)", 9);
+    const fur = std({ map: furTex, roughness: 0.95 });
+    const chest = std({ color: 0xe9e4dc, roughness: 0.95 });
+    const sock = std({ color: 0xf4f1ec, roughness: 0.9 });
+    const pinkM = std({ color: 0xe8a0a8, roughness: 0.7 });
+    const iris = std({ color: 0xc9c25a, roughness: 0.25, emissive: 0x3a3810, emissiveIntensity: 0.4 });
+    const black = std({ color: 0x0b0b0b, roughness: 0.2 });
+    const shine = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    const mesh = (geo, mat) => { const m = new THREE.Mesh(geo, mat); m.castShadow = true; return m; };
+    const sph = (r, mat, sx = 1, sy = 1, sz = 1) => { const m = mesh(new THREE.SphereGeometry(r, 28, 20), mat); m.scale.set(sx, sy, sz); return m; };
+
+    const S = 1.7; // cat size
+    const BASE = new THREE.Vector3(4.9, RAIL_H + 0.14, -IN_Z - 0.45);
+    const root = new THREE.Group(); root.position.copy(BASE); root.scale.setScalar(S); scene.add(root);
+    const bodyRig = new THREE.Group(); bodyRig.position.y = 0.42; root.add(bodyRig); // squash/stretch pivot
+    const body = sph(0.4, fur, 1, 0.92, 1.25); body.position.set(0, 0.12, -0.08); bodyRig.add(body);
+    const bib = sph(0.26, chest, 1, 1.1, 0.6); bib.position.set(0, 0.06, 0.32); bodyRig.add(bib);
+
+    // Four legs with white socks; front legs at +z (towards the viewer).
+    const legs = [[-0.2, 0.3], [0.2, 0.3], [-0.2, -0.36], [0.2, -0.36]].map(([x, z]) => {
+      const g = new THREE.Group(); g.position.set(x, 0, z); bodyRig.add(g);
+      const leg = mesh(new THREE.CylinderGeometry(0.085, 0.095, 0.4, 14), fur); leg.position.y = -0.2; g.add(leg);
+      const paw = sph(0.105, sock, 1, 0.65, 1.2); paw.position.set(0, -0.4, 0.03); g.add(paw);
+      return g;
+    });
+
+    const head = new THREE.Group(); head.position.set(0, 0.42, 0.36); bodyRig.add(head);
+    const skull = sph(0.36, fur, 1.12, 0.95, 0.95); head.add(skull);
+    const cheekL = sph(0.16, fur, 1.2, 0.9, 1); cheekL.position.set(-0.2, -0.12, 0.14); head.add(cheekL);
+    const cheekR = cheekL.clone(); cheekR.position.x = 0.2; head.add(cheekR);
+    const muzzle = sph(0.15, chest, 1.35, 0.8, 0.75); muzzle.position.set(0, -0.12, 0.28); head.add(muzzle);
+    const nose = sph(0.045, pinkM, 1.4, 0.8, 1); nose.position.set(0, -0.06, 0.39); head.add(nose);
+    // Mouth: two small arcs.
+    [-1, 1].forEach(s => {
+      const arc = mesh(new THREE.TorusGeometry(0.035, 0.009, 6, 12, Math.PI), black);
+      arc.rotation.z = Math.PI; arc.position.set(s * 0.035, -0.13, 0.385); head.add(arc);
+    });
+    const ears = [-1, 1].map(s => {
+      const g = new THREE.Group(); g.position.set(s * 0.22, 0.26, -0.02); g.rotation.z = -s * 0.32; head.add(g);
+      const ear = mesh(new THREE.ConeGeometry(0.13, 0.26, 4), fur); ear.position.y = 0.11; ear.rotation.y = Math.PI / 4; g.add(ear);
+      const inner = mesh(new THREE.ConeGeometry(0.075, 0.17, 4), pinkM); inner.position.set(0, 0.09, 0.05); inner.rotation.y = Math.PI / 4; g.add(inner);
+      return g;
+    });
+    // Big round meme eyes.
+    const eyes = [-1, 1].map(s => {
+      const g = new THREE.Group(); g.position.set(s * 0.15, 0.03, 0.29); head.add(g);
+      const ball = sph(0.095, iris, 1, 1, 0.55); g.add(ball);
+      const pupil = sph(0.055, black, 0.8, 1.15, 0.5); pupil.position.z = 0.035; g.add(pupil);
+      const glint = sph(0.018, shine); glint.position.set(0.025, 0.035, 0.062); g.add(glint);
+      return g;
+    });
+    // Whiskers.
+    {
+      const pts = [];
+      [-1, 1].forEach(s => [-0.04, 0, 0.04].forEach(dy => pts.push(new THREE.Vector3(s * 0.12, -0.1, 0.36), new THREE.Vector3(s * 0.42, -0.1 + dy * 2.2, 0.3))));
+      head.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.8 })));
+    }
+    // Tail: a chain of segments curling up behind.
+    const tail = [];
+    {
+      let parent = new THREE.Group(); parent.position.set(0, 0.12, -0.55); parent.rotation.x = -0.9; bodyRig.add(parent);
+      for (let k = 0; k < 9; k++) {
+        const seg = new THREE.Group(); seg.position.y = k ? 0.1 : 0; parent.add(seg);
+        const m = mesh(new THREE.CylinderGeometry(0.05, 0.058, 0.11, 10), fur); m.position.y = 0.05; seg.add(m);
+        tail.push(seg); parent = seg;
+      }
+      const tip = sph(0.052, fur); tip.position.y = 0.11; parent.add(tip);
+    }
+
+    const cur = { x: 0, y: 0, roll: 0, yaw: 0, sq: 1, headX: 0, headY: 0, headZ: 0, ear: 0, eye: 1, legF: 0, tail: 0.25, tailSpd: 2 };
+    let spin = 0, blinkUntil = 0, nextBlink = 2000;
+    const look = new THREE.Vector3();
+
+    function update(dt, now, mode, beat0, target) {
+      const t = now / 1000, T = { x: 0, y: 0, roll: 0, yaw: 0, sq: 1, headX: 0, headY: 0, headZ: 0, ear: 0, eye: 1, legF: 0, tail: 0.25, tailSpd: 2 };
+      look.copy(target).sub(BASE);
+      const yawTo = clamp(Math.atan2(look.x, look.z), -0.9, 0.9), pitchTo = clamp(-Math.atan2(look.y - 1.2, Math.hypot(look.x, look.z)) * 0.6, -0.3, 0.4);
+      if (mode === "dance") {
+        // The hop: one per beat, landing alternately left and right, squash on landing.
+        const u = (now - beat0) / 500, frac = u - Math.floor(u), side = Math.floor(u) % 2 ? 1 : -1;
+        const air = Math.sin(frac * Math.PI);
+        T.y = air * 0.34;
+        T.x = side * (frac < 0.5 ? -1 + 2 * (frac * 2) ** 2 : 1) * 0.2;
+        T.roll = -side * air * 0.22;
+        T.yaw = side * 0.25;
+        T.sq = frac < 0.12 ? 0.8 + frac / 0.12 * 0.2 : 1 + air * 0.08;
+        T.headZ = side * 0.18; T.headY = yawTo * 0.3; T.headX = -air * 0.15;
+        T.ear = air; T.legF = air; T.tail = 0.6; T.tailSpd = 10;
+        cur.x = T.x; cur.y = T.y; cur.sq = T.sq; // beat-locked parts snap instead of easing
+      } else if (mode === "suspense") {
+        // Crouched, ears back, eyes huge, trembling.
+        T.sq = 0.82; T.y = randf(0, 0.015); T.x = randf(-0.012, 0.012); T.ear = -1; T.eye = 1.35;
+        T.headY = yawTo; T.headX = pitchTo; T.tail = 0.06; T.tailSpd = 30;
+      } else if (mode === "triple" || mode === "double") {
+        const big = mode === "triple", air = Math.abs(Math.sin(t * 7.5));
+        T.y = air * (big ? 0.6 : 0.4); T.sq = air < 0.15 ? 0.84 : 1.05; T.ear = air; T.legF = air; T.eye = 1.15;
+        T.headZ = Math.sin(t * 7.5) * 0.2; T.tail = 0.7; T.tailSpd = 14;
+        if (big) spin += dt * 9;
+      } else if (mode === "wave") {
+        T.headZ = 0.35; T.headY = yawTo * 0.5; T.y = Math.abs(Math.sin(t * 6)) * 0.08; T.tail = 0.45; T.tailSpd = 6;
+      } else {
+        // Idle: watch the dice, breathe, swish the tail.
+        T.headY = yawTo; T.headX = pitchTo; T.sq = 1 + Math.sin(t * 2.2) * 0.02;
+        T.ear = Math.sin(t * 0.7) > 0.96 ? 0.6 : 0;
+      }
+      if (mode !== "triple") spin = lerp(spin, Math.round(spin / (Math.PI * 2)) * Math.PI * 2, 1 - Math.exp(-dt * 6));
+      const k = 1 - Math.exp(-dt * 14);
+      for (const key in T) cur[key] = lerp(cur[key], T[key], k);
+
+      root.position.set(BASE.x + cur.x * S, BASE.y + cur.y * S, BASE.z);
+      root.rotation.set(0, cur.yaw + spin, cur.roll);
+      bodyRig.scale.set(1 + (1 - cur.sq) * 0.6, cur.sq, 1 + (1 - cur.sq) * 0.4);
+      head.rotation.set(cur.headX, cur.headY, cur.headZ);
+      ears.forEach((e, i) => { e.rotation.x = -cur.ear * 0.45; e.rotation.z = (i ? 1 : -1) * (0.32 + Math.max(0, -cur.ear) * 0.6); });
+      legs.forEach((l, i) => { l.rotation.x = i < 2 ? -cur.legF * 0.6 : cur.legF * 0.5; });
+      tail.forEach((seg, i) => { seg.rotation.z = Math.sin(t * cur.tailSpd - i * 0.6) * cur.tail; seg.rotation.x = i ? -0.12 : 0; });
+      if (now > nextBlink) { blinkUntil = now + 130; nextBlink = now + randf(1800, 5200); }
+      const lid = now < blinkUntil ? 0.12 : cur.eye;
+      eyes.forEach(e => e.scale.set(cur.eye, lid, 1));
+    }
+    return { update, root };
+  })();
+  let catMode = "idle", catUntil = 0, catBeat0 = 0;
+
   // ---------- Physics ----------
   const world = new CANNON.World();
   world.gravity.set(0, -30, 0);
@@ -785,6 +950,7 @@
       d.jx = d.jy = d.jz = 0;
     });
     Sound.whoosh();
+    Sound.startBeat(); catBeat0 = performance.now();
     els.label.textContent = "RELEASE!"; els.roll.classList.add("charging"); els.roll.classList.remove("ready");
     els.lastLabel.textContent = "Shaking… let go to throw";
   }
@@ -879,7 +1045,7 @@
           play.suspense = true; play.suspenseDie = odd; camMode = "suspense";
           const c = COLORS[play.results[settled[0]]];
           announce(`TWO ${c.name.toUpperCase()}S…`, "and the last one?", "suspense", 0);
-          Sound.ooh(); Sound.drumroll(Math.max(0.6, (r.settle[odd] - play.t) / 60 / 0.32));
+          Sound.stopBeat(); Sound.ooh(); Sound.drumroll(Math.max(0.6, (r.settle[odd] - play.t) / 60 / 0.32));
         }
       }
     }
@@ -932,6 +1098,10 @@
     }
     if (wasSuspense && top === 2) Sound.ooh();
 
+    Sound.stopBeat();
+    catMode = top === 3 ? "triple" : top === 2 ? "double" : "wave";
+    catUntil = performance.now() + (top === 3 ? 3400 : top === 2 ? 2400 : 1600);
+    if (top === 3) { Sound.meow(0.3, 1); Sound.meow(0.9, 1.25); } else if (top === 2) Sound.meow(0.35, 1.1); else Sound.meow(0.4, 1.3, 0.3);
     state.rolling = false;
     els.roll.disabled = false; els.roll.classList.add("ready");
     renderLast(); if (els.drawer.classList.contains("open")) renderLog();
@@ -990,6 +1160,9 @@
     });
     if (anyConf) confetti.instanceMatrix.needsUpdate = true;
 
+    const catState = shake || pour || (play && !play.suspense) ? "dance" : play ? "suspense" : now < catUntil ? catMode : "idle";
+    const catLook = catState === "idle" ? dice[1].mesh.position : camera.position;
+    Cat.update(dt, now, catState, catBeat0, catLook);
     updateCamera(dt, now);
     const above = camera.position.y - 7.2, roofOp = clamp(1 - above / 1.2, 0.05, 1);
     fadeWhenAbove.forEach(m => { m.opacity = roofOp; m.transparent = true; m.depthWrite = roofOp > 0.95; });
