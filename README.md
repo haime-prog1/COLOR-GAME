@@ -2,7 +2,9 @@
 
 An immersive 3D version of the Filipino *perya* **Color Game**. Shake the dice cup, throw three plain colour dice down the wooden chute, and watch where they land. There's no betting: it's just the game.
 
-**Play:** open `index.html` in a modern browser (it loads three.js and cannon.js from cdnjs, so it needs an internet connection).
+**Play online:** https://haime-prog1.github.io/COLOR-GAME/
+
+**Play locally:** open `index.html` in a modern browser (it loads three.js and cannon.js from cdnjs, so it needs an internet connection).
 
 ## How it plays
 - Hold **ROLL** (or hold Space): the dice are scooped into the cup and rattle inside while you shake. Let go and the cup tips, pouring the dice down the chute. A tap works too.
